@@ -100,6 +100,51 @@ class RefreshRecoveryPostgresTest {
             """,original.captureId().toString());
     }
 
+    private void excludedPlan() {
+        partialPlan();
+        jdbc.execute("UPDATE change_proposal SET status='EXCLUDED' WHERE id=7");
+        ObjectNode apply = (ObjectNode)receipt.path("automaticApply");
+        apply.put("applied", 0).put("excluded", 1);
+        ((ObjectNode)apply.path("items").get(0)).put("status", "EXCLUDED").put("reason", "BEVERAGE_MENU_EXCLUDED");
+        jdbc.update("UPDATE response_auto_apply SET results=jsonb_set(results,'{7}',CAST(? AS jsonb))",
+            mapper.writeValueAsString(apply.path("items").get(0)));
+    }
+
+    @Test void excluded_and_expired_candidates_renew_without_counting_exclusion_as_serving_writes() {
+        excludedPlan();
+        RefreshRecoveryCommandService.Result renewed = service.renew(runId, 1, request());
+        assertThat(renewed.captureId()).isNotEqualTo(original.captureId());
+        assertThat(service.renew(runId, 1, request()).captureId()).isEqualTo(renewed.captureId());
+        assertThat(jdbc.queryForList("SELECT status FROM change_proposal ORDER BY id", String.class))
+            .containsExactly("EXCLUDED", "PENDING");
+        assertThat(jdbc.queryForObject("SELECT applied_count+already_applied_count FROM refresh_run_attempt", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT receipt->'automaticApply'->>'excluded' FROM refresh_run_attempt", String.class)).isEqualTo("1");
+        assertThat(work.metrics(runId)).containsEntry("auto_apply_applied", 0L).containsEntry("auto_apply_already_applied", 0L);
+        assertThat(work.counts(runId)).containsEntry("pending", 1L);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"APPROVED", "PENDING", "SUPERSEDED"})
+    void excluded_receipt_requires_the_same_excluded_proposal_state(String changedState) {
+        excludedPlan();
+        jdbc.update("UPDATE change_proposal SET status=? WHERE id=7", changedState);
+        assertThatThrownBy(() -> service.renew(runId, 1, request())).isInstanceOf(RefreshRecoveryException.class);
+        unchanged();
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"APPLIED", "ALREADY_APPLIED", "HELD"})
+    void excluded_proposal_requires_a_matching_excluded_receipt(String reportedStatus) {
+        excludedPlan();
+        ObjectNode apply = (ObjectNode)receipt.path("automaticApply");
+        apply.put("excluded", 0);
+        apply.put(reportedStatus.equals("HELD") ? "held" : reportedStatus.equals("APPLIED") ? "applied" : "alreadyApplied",
+            reportedStatus.equals("HELD") ? 2 : 1);
+        ((ObjectNode)apply.path("items").get(0)).put("status", reportedStatus).put("reason", "OBSERVATION_EXPIRED");
+        jdbc.update("UPDATE response_auto_apply SET results=jsonb_set(results,'{7}',CAST(? AS jsonb))",
+            mapper.writeValueAsString(apply.path("items").get(0)));
+        assertThatThrownBy(() -> service.renew(runId, 1, request())).isInstanceOf(RefreshRecoveryException.class);
+        unchanged();
+    }
+
     @Test void expired_raw_is_rotated_once_and_response_loss_replays_the_same_committed_identity() throws Exception {
         var first=service.renew(runId,1,request());
         assertThat(first.captureId()).isNotEqualTo(original.captureId()); assertThat(first.attemptSeq()).isEqualTo(2);
