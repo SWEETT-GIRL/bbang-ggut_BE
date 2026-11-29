@@ -109,7 +109,7 @@ public class ReconcileService {
 	 * 이 판정에 쓴 정책의 버전 — 병합 정책(MergePolicy)·제외 필터(BeverageFilter)·종류 분류(MenuCategoryClassifier)
 	 * 중 하나라도 바뀌면 올린다. 같은 결과가 나왔을 때 "정책이 바뀌었는데 결과가 같다"와 "판정을 안 했다"를 가른다.
 	 */
-	private static final String POLICY_VERSION = "naver-reconcile-2026-11-28-menu-policy";
+	private static final String POLICY_VERSION = "naver-reconcile-2026-11-29-observation-isolation";
 
 	/**
 	 * 이 판정이 실제로 다시 보는 묶음 — 범위 정리의 경계다.
@@ -561,7 +561,7 @@ public class ReconcileService {
 				ProvenanceSource source = naver.containsKey(name) ? ProvenanceSource.NAVER : ProvenanceSource.BAEMIN;
 				String target = "menu.add." + truncate(name, 50);
 				if (source == ProvenanceSource.BAEMIN) observedBaeminTargets.add(target);
-				if (!beverageFilter.isExcluded(menu.name(), menu.groupName()))
+				if (!beverageFilter.isExcluded(menu.name(), menu.groupName(), menu.description()))
 					proposeMenu(storeId, generation, target, null, menuJson(menu), source, provenance.get(target));
 				continue;
 			}

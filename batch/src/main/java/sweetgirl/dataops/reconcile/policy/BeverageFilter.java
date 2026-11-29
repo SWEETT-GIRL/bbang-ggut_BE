@@ -108,6 +108,13 @@ public class BeverageFilter {
 	private static final java.util.regex.Pattern POKE_CAKE = java.util.regex.Pattern.compile(
 		"(?<![a-z])poke[\\s-]+cakes?(?![a-z])", java.util.regex.Pattern.CASE_INSENSITIVE);
 	private static final java.util.regex.Pattern PAREN_CONTENT = java.util.regex.Pattern.compile("\\(([^()]*)\\)");
+	/** 포장 상자만 명시한 단품을 제외한다. 쿠키 선물박스처럼 내용물이 있는 상품명은 여기서 판정하지 않는다. */
+	private static final java.util.regex.Pattern PACKAGING_ONLY = java.util.regex.Pattern.compile(
+		"(?:패키지|선물)\\s*박스(?:\\s*\\(\\s*(?:패키지|선물)\\s*박스\\s*\\))?");
+	private static final java.util.regex.Pattern DESCRIPTION_DRINK_END = java.util.regex.Pattern.compile(
+		"(?:라떼|라테|슈페너|슈패너)(?:입니다|이에요|예요)?[.!。]*$");
+	private static final java.util.regex.Pattern DESCRIPTION_CONTEXT = java.util.regex.Pattern.compile(
+		"아닌|아니|않|없|제외|비교|보다|처럼|같은|함께|같이|곁들|어울|페어링|추천|조합|짝꿍|세트|구성|[+&/]");
 
 	/** Poke meals are excluded; the distinct "poke cake" product is not a meal signal. */
 	public boolean isPoke(String menuName) {
@@ -120,6 +127,18 @@ public class BeverageFilter {
 	 */
 	private static final java.util.regex.Pattern VOLUME_OR_TAKEOUT = java.util.regex.Pattern.compile(
 		"\\d+(\\.\\d+)?\\s*(ml|리터|l\\b)|take\\s*-?\\s*out|테이크\\s*아웃");
+
+	/** 신규 후보의 모호한 이름에만 설명 끝의 완제품명을 보조 근거로 쓴다. */
+	public boolean isExcluded(String menuName, String groupName, String description) {
+		if (isExcluded(menuName, groupName)) return true;
+		if (menuName == null || description == null || description.isBlank()) return false;
+		String name = stripParenGroups(menuName.toLowerCase(Locale.ROOT));
+		if (lastEndOfAny(name, DESSERT_TYPE) >= 0) return false;
+		String explanation = description.strip();
+		// 추천 음료·비교·부정·세트 구성은 이 메뉴 자체가 음료라는 근거가 아니다.
+		if (DESCRIPTION_CONTEXT.matcher(explanation).find()) return false;
+		return DESCRIPTION_DRINK_END.matcher(explanation).find();
+	}
 
 	public boolean isExcluded(String menuName, String groupName) {
 		if (isPoke(menuName)) return true;
@@ -134,6 +153,9 @@ public class BeverageFilter {
 			return false;
 		}
 		String name = menuName.toLowerCase(Locale.ROOT);
+		if (PACKAGING_ONLY.matcher(name.strip()).matches()) {
+			return true;
+		}
 
 		if (VOLUME_OR_TAKEOUT.matcher(name).find()) {
 			return true;

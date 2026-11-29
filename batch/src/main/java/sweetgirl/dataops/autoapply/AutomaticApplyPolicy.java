@@ -70,7 +70,8 @@ public class AutomaticApplyPolicy {
 		JsonNode value = json(candidate.newValue());
 		JsonNode old = json(candidate.oldValue());
 		if (target.startsWith("menu.add.")) {
-			if (menuFilter.isExcluded(value.path("name").asString(""), null))
+			if (menuFilter.isExcluded(value.path("name").asString(""), null,
+				value.path("description").asString(null)))
 				hold(AutomaticApplyException.Reason.MENU_POLICY_REVIEW_REQUIRED);
 			if (!value.isObject() || !text(value.path("name")) || value.path("name").asString().length() > 255
 				|| !(value.path("price").isNull() || price(value.path("price")))) hold(AutomaticApplyException.Reason.INVALID_MENU);
