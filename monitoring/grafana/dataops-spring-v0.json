@@ -1356,8 +1356,8 @@
     },
     {
       "type": "timeseries",
-      "title": "운영 자동 반영 · 반영/기반영/보류/실패/미확정 항목 수",
-      "description": "가게 수가 아니라 변경 항목 수입니다. 수집 changed는 반영 건수가 아닙니다. 최신 회차 결과(gauge)이며 재전달의 기반영 항목은 already_applied로 분리합니다. 값이 없으면 미수집입니다.",
+      "title": "운영 자동 반영 · 반영/기반영/제외/보류/실패/미확정 항목 수",
+      "description": "가게 수가 아니라 변경 항목 수입니다. 수집 changed는 반영 건수가 아닙니다. 최신 회차 결과(gauge)이며 재전달의 기반영 항목은 already_applied로 분리합니다. 값이 없으면 미수집입니다. auto_apply_excluded는 현재 원본·정책에서 명확한 음료/혼합 세트로 판정하여 갱신 후보만 제외한 수입니다. 운영 메뉴 삭제·반영 성공·복구 대기 수가 아닙니다. 새 수집은 현재 정책으로 다시 판정합니다.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"

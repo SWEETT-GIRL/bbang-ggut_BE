@@ -51,6 +51,35 @@ class AutomaticApplyTest(unittest.TestCase):
                 self.assertEqual(worker.run('http://unused', 1, 1, 0, 0, spool=spool, auto_apply=True), 1)
             self.assertEqual(list(spool.pending()), [])
 
+    def test_exclusion_receipt_is_counted_without_writes_or_holds(self):
+        with tempfile.TemporaryDirectory() as root:
+            spool = CaptureSpool(Path(root) / 'captures')
+            self.record(spool)
+            response = Mock()
+            response.json.return_value = {'data': self.receipt(applied=0, excluded=2, items=[
+                {'status': 'EXCLUDED', 'reason': 'BEVERAGE_MENU_EXCLUDED'},
+                {'status': 'EXCLUDED', 'reason': 'MIXED_MENU_SET_EXCLUDED'}])}
+            with patch.object(worker, 'submit_snapshot', return_value={'captureId': self.receipt()['captureId'], 'assessment': 'READY'}), \
+                 patch.object(worker.requests, 'post', return_value=response), \
+                 patch.object(worker, 'fetch_due', return_value=[]):
+                summary = Path(root) / 'summary.json'
+                self.assertEqual(worker.run('http://unused', 1, 1, 0, 0, spool=spool, summary_path=summary, auto_apply=True), 0)
+            counts = json.loads(summary.read_text())
+            self.assertEqual(counts['auto_apply_excluded'], 2)
+            self.assertEqual(counts['auto_apply_held'], 0)
+            self.assertEqual(counts['auto_apply_applied'], 0)
+
+    def test_invalid_exclusion_total_never_acknowledges(self):
+        with tempfile.TemporaryDirectory() as root:
+            spool = CaptureSpool(Path(root) / 'captures')
+            record = self.record(spool)
+            response = Mock()
+            for count in (None, -1, True, 0, '1'):
+                response.json.return_value = {'data': self.receipt(excluded=count, items=[{'status': 'EXCLUDED'}])}
+                with patch.object(worker, 'submit_snapshot', return_value={}), patch.object(worker.requests, 'post', return_value=response):
+                    with self.assertRaises(ValueError): worker.submit_retained('unused', record, auto_apply=True)
+            self.assertEqual(len(list(spool.pending())), 1)
+
     def test_missing_capability_never_silently_falls_back_to_collection_only(self):
         response = Mock()
         response.json.return_value = {'data': {'captureProtocol': 1, 'wholeObservationHold': True,

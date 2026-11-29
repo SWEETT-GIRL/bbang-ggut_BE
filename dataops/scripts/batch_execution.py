@@ -256,7 +256,7 @@ def metrics(directory, command):
         lines.append(f'{name}{{outcome="{status}"}} {count}')
     if last:
         item_names = {"attempted", "changed", "unchanged", "partial", "held", "failed", "pages_fetched",
-                      "auto_apply_applied", "auto_apply_already_applied", "auto_apply_held", "auto_apply_failed", "auto_apply_unknown",
+                      "auto_apply_applied", "auto_apply_already_applied", "auto_apply_held", "auto_apply_failed", "auto_apply_unknown", "auto_apply_excluded",
                       "recovery_attempted", "recovery_resolved", "recovery_waiting", "recovery_configuration_blocked",
                       "recovery_exhausted", "recovery_expired", "recovery_review_required", "recovery_agent_required",
                       "recovery_audit_required", "recovery_pending", "recovery_superseded",

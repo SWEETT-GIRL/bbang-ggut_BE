@@ -27,7 +27,7 @@ class BatchExecutionTest(unittest.TestCase):
     def test_automatic_apply_metrics_are_item_counts_and_exclude_identifiers(self):
         execution = journal.WorkflowRun(self.directory, 'freshness-refresh')
         with execution:
-            execution.record['items'] = {'auto_apply_applied': 91, 'auto_apply_unknown': 1, 'proposal_id': 1234,
+            execution.record['items'] = {'auto_apply_applied': 91, 'auto_apply_unknown': 1, 'auto_apply_excluded': 2, 'proposal_id': 1234,
                                         'recovery_attempted': 9, 'hold_permission_required': 9,
                                         'recovery_menu_decision_required': 1, 'recovery_pending': 10,
                                         'menu_fallback_completed': 2, 'menu_source_not_provided': 5,
@@ -38,6 +38,7 @@ class BatchExecutionTest(unittest.TestCase):
         metrics = journal.metrics(self.directory / 'runs', 'freshness-refresh')
         self.assertIn('result="auto_apply_applied"} 91', metrics)
         self.assertIn('result="auto_apply_unknown"} 1', metrics)
+        self.assertIn('result="auto_apply_excluded"} 2', metrics)
         self.assertNotIn('proposal_id', metrics)
         self.assertIn('result="recovery_attempted"} 9', metrics)
         self.assertIn('result="hold_permission_required"} 9', metrics)
