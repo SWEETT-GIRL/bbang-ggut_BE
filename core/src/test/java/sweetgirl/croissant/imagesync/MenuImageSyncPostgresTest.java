@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
@@ -77,7 +78,8 @@ class MenuImageSyncPostgresTest {
 		jdbc.execute("ALTER TABLE store_image_file RENAME COLUMN menu_id TO store_id");
 		jdbc.execute("ALTER TABLE store_image_file ADD UNIQUE(store_id,source_url)");
 		jdbc.execute("CREATE TABLE bread_record_photo(aws_key text)");
-		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V20261130110000__create_menu_image_sync.sql"))
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V20261130110000__create_menu_image_sync.sql"),
+			new ClassPathResource("db/migration/V20261130150000__image_sync_dispatch.sql"))
 			.execute(source);
 		jdbc.update("INSERT INTO store VALUES(1,'123','ACTIVE')");
 		jdbc.update("INSERT INTO menu VALUES(10,1,'소금빵',null,null)");
@@ -91,6 +93,23 @@ class MenuImageSyncPostgresTest {
 		when(downloader.download(anyString()))
 			.thenReturn(ImageDownloader.Result.success(new byte[] {1, 2, 3}, MimeType.IMAGE_JPEG));
 		worker = new ImageSyncWorker(jdbc, requests, assets, downloader, storage, references);
+	}
+
+	@Test
+	void retryCreatesANewDispatchAndAnOldDeliveryCannotBypassItsDeadline() {
+		ImageSyncRequestDto request = request(false);
+		requests.accept(request);
+		ImageSyncRepository.Dispatch first = requests.dispatchable().get(0);
+		assertThat(requests.dispatchable()).containsExactly(first);
+		requests.markDispatched(first);
+		assertThat(requests.dispatchable()).isEmpty();
+		requests.state(request.requestId(), "RETRY", "PROCESSING_RETRY", 60);
+		assertThat(worker.runDispatched(first)).isTrue();
+		assertThat(requests.dispatchable()).isEmpty();
+		verifyNoInteractions(downloader);
+		jdbc.update("UPDATE menu_image_sync_request SET next_attempt_at=now() WHERE request_id=?", request.requestId());
+		assertThat(requests.dispatchable()).containsExactly(
+			new ImageSyncRepository.Dispatch(request.requestId(), request.storeId(), first.generation() + 1));
 	}
 
 	@Test

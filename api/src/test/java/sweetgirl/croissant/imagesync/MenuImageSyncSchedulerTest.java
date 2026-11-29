@@ -47,7 +47,7 @@ class MenuImageSyncSchedulerTest {
 			}
 			return null;
 		}).when(worker).runOnce(request);
-		context.withPropertyValues("DATAOPS_IMAGE_SYNC_ENABLED=true").run(result -> {
+		context.withPropertyValues("dataops.image-sync.worker.enabled=true").run(result -> {
 			try {
 				assertThat(result).hasNotFailed();
 				assertThat(result).doesNotHaveBean(SchedulerConfig.class);
@@ -62,9 +62,19 @@ class MenuImageSyncSchedulerTest {
 
 	@Test
 	void disabledImageSyncDoesNotStartAWorker() {
-		context.run(result -> {
-			assertThat(result).doesNotHaveBean(MenuImageSyncScheduler.class);
-			verifyNoInteractions(repository, worker);
-		});
+		context.withPropertyValues("DATAOPS_IMAGE_SYNC_ENABLED=true", "dataops.image-sync.worker.enabled=false")
+			.run(result -> {
+				assertThat(result).doesNotHaveBean(MenuImageSyncScheduler.class);
+				verifyNoInteractions(repository, worker);
+			});
+	}
+
+	@Test
+	void kafkaTransportDoesNotAlsoStartTheDatabaseWorker() {
+		context.withPropertyValues("dataops.image-sync.worker.enabled=true", "dataops.image-sync.transport=kafka")
+			.run(result -> {
+				assertThat(result).doesNotHaveBean(MenuImageSyncScheduler.class);
+				verifyNoInteractions(repository, worker);
+			});
 	}
 }

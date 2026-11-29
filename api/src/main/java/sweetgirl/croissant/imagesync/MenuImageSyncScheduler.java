@@ -1,5 +1,6 @@
 package sweetgirl.croissant.imagesync;
 
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -16,11 +17,13 @@ import sweetgirl.croissant.imagesync.service.ImageSyncWorker;
 
 @Component
 @Slf4j
-@ConditionalOnProperty(name = "DATAOPS_IMAGE_SYNC_ENABLED", havingValue = "true")
+@ConditionalOnProperty(name = "dataops.image-sync.worker.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "dataops.image-sync.transport", havingValue = "db", matchIfMissing = true)
 public class MenuImageSyncScheduler {
 	private final ImageSyncRepository repository;
 	private final ImageSyncWorker worker;
 	private final long pollMillis;
+	private volatile boolean stopping;
 	private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(task -> {
 		Thread thread = new Thread(task, "menu-image-sync");
 		thread.setDaemon(true);
@@ -45,7 +48,12 @@ public class MenuImageSyncScheduler {
 
 	private void process() {
 		try {
-			repository.due().forEach(worker::runOnce);
+			for (UUID requestId : repository.due()) {
+				if (stopping) {
+					return;
+				}
+				worker.runOnce(requestId);
+			}
 		} catch (RuntimeException failure) {
 			log.warn("이미지 대기 작업 처리 실패", failure);
 		}
@@ -53,6 +61,7 @@ public class MenuImageSyncScheduler {
 
 	@PreDestroy
 	public void close() {
+		stopping = true;
 		executor.shutdown();
 		try {
 			if (!executor.awaitTermination(15, TimeUnit.SECONDS)) {

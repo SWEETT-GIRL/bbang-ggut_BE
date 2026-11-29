@@ -18,6 +18,14 @@ import tools.jackson.databind.ObjectMapper;
 
 @Repository
 public class ImageSyncRepository {
+	public record Dispatch(UUID requestId, long storeId, long generation) {
+	}
+
+	private static final String DUE = """
+			next_attempt_at<=now() AND (status IN ('QUEUED','WAITING','RETRY','CLEANUP') OR EXISTS
+				(SELECT 1 FROM menu_image_sync_cleanup c
+				WHERE c.request_id=menu_image_sync_request.request_id AND c.status='PENDING'))
+			""";
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
 	private final ObjectMapper mapper;
@@ -135,19 +143,40 @@ public class ImageSyncRepository {
 
 	public List<UUID> due() {
 		return jdbc.queryForList(
-			"""
-					SELECT request_id FROM menu_image_sync_request WHERE next_attempt_at<=now()
-					AND (status IN ('QUEUED','WAITING','RETRY','CLEANUP') OR EXISTS
-							(SELECT 1 FROM menu_image_sync_cleanup c
-							WHERE c.request_id=menu_image_sync_request.request_id AND c.status='PENDING'))
+			"SELECT request_id FROM menu_image_sync_request WHERE " + DUE
+				+ " ORDER BY next_attempt_at,created_at LIMIT 10",
+			UUID.class);
+	}
+
+	public List<Dispatch> dispatchable() {
+		return jdbc.query("SELECT request_id,store_id,dispatch_generation FROM menu_image_sync_request WHERE " + DUE
+			+ """
+					AND (published_generation IS DISTINCT FROM dispatch_generation
+						OR dispatch_published_at < now() - interval '15 minutes')
 					ORDER BY next_attempt_at,created_at LIMIT 10
 					""",
-			UUID.class);
+			(row, index) -> new Dispatch(row.getObject(1, UUID.class), row.getLong(2), row.getLong(3)));
+	}
+
+	public void markDispatched(Dispatch dispatch) {
+		// Kafka 응답을 기다리는 동안 콜백이 새 처리 차수를 만들었다면 그 차수는 발행 대상으로 남긴다.
+		jdbc.update("""
+				UPDATE menu_image_sync_request SET published_generation=?,dispatch_published_at=clock_timestamp()
+				WHERE request_id=? AND dispatch_generation=?
+				""", dispatch.generation(), dispatch.requestId(), dispatch.generation());
+	}
+
+	public boolean due(Dispatch dispatch) {
+		return Boolean.TRUE.equals(jdbc.queryForObject(
+			"SELECT EXISTS(SELECT 1 FROM menu_image_sync_request WHERE request_id=? AND store_id=? "
+				+ "AND dispatch_generation=? AND " + DUE + ")",
+			Boolean.class, dispatch.requestId(), dispatch.storeId(), dispatch.generation()));
 	}
 
 	public void state(UUID requestId, String status, String reason, int delaySeconds) {
 		jdbc.update("""
 				UPDATE menu_image_sync_request SET status=?,reason=?,attempts=attempts+1,
+						dispatch_generation=dispatch_generation+1,
 						next_attempt_at=now()+(? * interval '1 second'),updated_at=now() WHERE request_id=?
 				""", status, reason, delaySeconds, requestId);
 	}
