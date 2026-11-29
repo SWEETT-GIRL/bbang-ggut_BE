@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -69,7 +70,7 @@ class PushDispatcherTest {
 
 		pushDispatcher.dispatch(ad(), member, NIGHT_START);
 
-		verify(fcmService, never()).sendPushNotification(anyString(), anyString(), anyString(), anyMap());
+		verify(fcmService, never()).sendPushNotification(anyString(), anyString(), anyString(), anyMap(), any());
 	}
 
 	@Test
@@ -80,7 +81,7 @@ class PushDispatcherTest {
 
 		pushDispatcher.dispatch(ad(), member, DAWN);
 
-		verify(fcmService, never()).sendPushNotification(anyString(), anyString(), anyString(), anyMap());
+		verify(fcmService, never()).sendPushNotification(anyString(), anyString(), anyString(), anyMap(), any());
 	}
 
 	@Test
@@ -92,7 +93,7 @@ class PushDispatcherTest {
 
 		pushDispatcher.dispatch(ad(), member, NIGHT_START);
 
-		verify(fcmService).sendPushNotification(eq("token"), anyString(), anyString(), anyMap());
+		verify(fcmService).sendPushNotification(eq("token"), anyString(), anyString(), anyMap(), any());
 	}
 
 	@Test
@@ -106,7 +107,7 @@ class PushDispatcherTest {
 		pushDispatcher.dispatch(ad(), member, MORNING);
 
 		verify(fcmService, times(2))
-			.sendPushNotification(eq("token"), anyString(), anyString(), anyMap());
+			.sendPushNotification(eq("token"), anyString(), anyString(), anyMap(), any());
 	}
 
 	@Test
@@ -118,7 +119,23 @@ class PushDispatcherTest {
 
 		pushDispatcher.dispatch(notification(NotificationType.NOTICE), member, NIGHT_START);
 
-		verify(fcmService).sendPushNotification(eq("token"), anyString(), anyString(), anyMap());
+		verify(fcmService).sendPushNotification(eq("token"), anyString(), anyString(), anyMap(), any());
+	}
+
+	@Test
+	@DisplayName("월간 빵일지 푸시는 24시간, 그 밖의 알림은 1시간 동안 유효하다")
+	void pushTtl_followsNotificationType() {
+		Member member = marketingMember(false);
+		givenSetting(member);
+		givenToken(member);
+
+		pushDispatcher.dispatch(notification(NotificationType.MONTHLY_REPORT), member, DAY);
+		pushDispatcher.dispatch(notification(NotificationType.NOTICE), member, DAY);
+
+		verify(fcmService).sendPushNotification(eq("token"), anyString(), anyString(), anyMap(),
+			eq(Duration.ofHours(24)));
+		verify(fcmService).sendPushNotification(eq("token"), anyString(), anyString(), anyMap(),
+			eq(Duration.ofHours(1)));
 	}
 
 	@Test
@@ -135,7 +152,7 @@ class PushDispatcherTest {
 
 		@SuppressWarnings("unchecked") ArgumentCaptor<Map<String, String>> data = ArgumentCaptor.forClass(Map.class);
 		verify(fcmService).sendPushNotification(eq("token"), eq(report.getTitle()), eq(report.getBody()),
-			data.capture());
+			data.capture(), any());
 		assertThat(data.getValue()).containsEntry("link", "/reports/monthly/2026-09").containsEntry("type",
 			"MONTHLY_REPORT");
 	}
@@ -149,7 +166,7 @@ class PushDispatcherTest {
 		pushDispatcher.dispatch(Notification.announcement(NotificationType.MONTHLY_REPORT, NotificationChannel.PUSH,
 			"🪐 9월 빵별일지가 도착했어요!", "우리 9월엔 어떤 빵을 만났을까? 빵로그와 활동을 함께 돌아봐요.", "/reports/monthly/2026-09"), member, DAY);
 		verify(fcmTokenRepository, never()).findByMemberAndIsActive(any(), any(Boolean.class));
-		verify(fcmService, never()).sendPushNotification(anyString(), anyString(), anyString(), anyMap());
+		verify(fcmService, never()).sendPushNotification(anyString(), anyString(), anyString(), anyMap(), any());
 	}
 
 	@Test
@@ -161,9 +178,9 @@ class PushDispatcherTest {
 		given(invalid.getToken()).willReturn("invalid");
 		given(temporary.getToken()).willReturn("temporary");
 		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(invalid, temporary));
-		given(fcmService.sendPushNotification(eq("invalid"), any(), any(), anyMap()))
+		given(fcmService.sendPushNotification(eq("invalid"), any(), any(), anyMap(), any()))
 			.willReturn(FcmService.SendResult.INVALID_TOKEN);
-		given(fcmService.sendPushNotification(eq("temporary"), any(), any(), anyMap()))
+		given(fcmService.sendPushNotification(eq("temporary"), any(), any(), anyMap(), any()))
 			.willThrow(new AlarmException(
 				AlarmErrorCode.FCM_SEND_FAILED));
 		assertThat(pushDispatcher.dispatchWithResult(notification(NotificationType.NOTICE), member, DAY))
@@ -202,7 +219,7 @@ class PushDispatcherTest {
 		FcmToken token = mock(FcmToken.class);
 		given(token.getToken()).willReturn("token");
 		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(token));
-		given(fcmService.sendPushNotification(eq("token"), any(), any(), anyMap())).willReturn(result);
+		given(fcmService.sendPushNotification(eq("token"), any(), any(), anyMap(), any())).willReturn(result);
 	}
 
 	private Notification ad() {

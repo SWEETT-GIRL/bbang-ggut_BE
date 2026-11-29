@@ -1,5 +1,7 @@
 package sweetgirl.croissant.alarm.enums;
 
+import java.time.Duration;
+
 /**
  * 알림 종류. 앱이 이 값으로 한 줄의 생김새와 탭했을 때 갈 곳을 정한다.
  *
@@ -105,5 +107,15 @@ public enum NotificationType {
 	/** 마케팅 수신 동의를 따로 받아야 나가는 알림인가. */
 	public boolean requiresMarketingConsent() {
 		return this == AD;
+	}
+
+	/**
+	 * 기기가 꺼져 있거나 오프라인일 때 FCM 이 푸시를 들고 기다려 주는 시간. 넘기면 버려진다.
+	 *
+	 * <p>기본은 1시간 — 묵은 알림이 한꺼번에 쏟아지지 않게. 월간 빵일지는 한 달에 한 번이고 늦게 받아도 의미가 있어
+	 * 하루를 준다(2026-10 발행분은 대상의 24%에게만 푸시가 닿았다).
+	 */
+	public Duration pushTtl() {
+		return this == MONTHLY_REPORT ? Duration.ofHours(24) : Duration.ofHours(1);
 	}
 }

@@ -103,7 +103,8 @@ public class PushDispatcher {
 				break;
 			}
 			try {
-				FcmService.SendResult result = fcmService.sendPushNotification(token, title, body, data);
+				FcmService.SendResult result = fcmService.sendPushNotification(token, title, body, data,
+					representative.getType().pushTtl());
 				anySent |= result == FcmService.SendResult.SENT;
 			} catch (AlarmException e) {
 				lastFailure = "FCM_SEND_FAILED";

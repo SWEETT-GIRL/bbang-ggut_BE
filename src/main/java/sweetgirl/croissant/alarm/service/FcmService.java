@@ -1,5 +1,6 @@
 package sweetgirl.croissant.alarm.service;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -76,21 +77,28 @@ public class FcmService {
 		fcmTokenRepository.saveAll(tokens);
 	}
 
-	// FCM 메시지 TTL — 1시간. OS 가 throttle 해서 묵힌 알림이 한꺼번에 쏟아지는 현상 방지.
-	private static final long FCM_TTL_MILLIS = 60L * 60 * 1000;
+	// FCM 메시지 기본 TTL — 1시간. OS 가 throttle 해서 묵힌 알림이 한꺼번에 쏟아지는 현상 방지.
+	private static final Duration DEFAULT_TTL = Duration.ofHours(1);
 
-	// Firebase에 푸시 메시지를 쏘는 메서드
-	// NOT_SUPPORTED: 부모 트랜잭션과 분리해 FCM 실패가 DB 트랜잭션을 rollback-only로 오염시키지 않도록
+	/** 기본 TTL(1시간)로 보낸다. */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public SendResult sendPushNotification(String fcmToken, String title, String body, Map<String, String> data) {
-		// Android: HIGH priority 명시 (Doze 우회 시도) + 1시간 TTL.
+		return sendPushNotification(fcmToken, title, body, data, DEFAULT_TTL);
+	}
+
+	// Firebase에 푸시 메시지를 쏘는 메서드. ttl 은 기기가 꺼져 있을 때 FCM · APNs 가 들고 기다리는 시간이다.
+	// NOT_SUPPORTED: 부모 트랜잭션과 분리해 FCM 실패가 DB 트랜잭션을 rollback-only로 오염시키지 않도록
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public SendResult sendPushNotification(String fcmToken, String title, String body, Map<String, String> data,
+			Duration ttl) {
+		// Android: HIGH priority 명시 (Doze 우회 시도) + TTL.
 		AndroidConfig androidConfig = AndroidConfig.builder()
 			.setPriority(AndroidConfig.Priority.HIGH)
-			.setTtl(FCM_TTL_MILLIS)
+			.setTtl(ttl.toMillis())
 			.build();
 
-		// iOS: apns-priority 10 (즉시 전달) + push-type alert + 1시간 만료.
-		long apnsExpirationEpochSec = System.currentTimeMillis() / 1000 + (FCM_TTL_MILLIS / 1000);
+		// iOS: apns-priority 10 (즉시 전달) + push-type alert + 같은 시간 뒤 만료.
+		long apnsExpirationEpochSec = System.currentTimeMillis() / 1000 + ttl.toSeconds();
 		ApnsConfig apnsConfig = ApnsConfig.builder()
 			.putHeader("apns-priority", "10")
 			.putHeader("apns-push-type", "alert")
