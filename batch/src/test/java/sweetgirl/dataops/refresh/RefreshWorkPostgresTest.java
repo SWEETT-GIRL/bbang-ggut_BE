@@ -12,6 +12,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
@@ -107,9 +109,9 @@ class RefreshWorkPostgresTest {
     void source_exit_is_preserved_in_process_status_and_persisted_step_diagnostics(String phase, int code) throws Exception {
         Path worker = root.resolve("worker.py");
         java.nio.file.Files.writeString(worker,"import sys\nsys.exit(0 if '--prepare-context' in sys.argv else " + code + ")\n");
-        var options = new RefreshBatchMain.Options(runId,1,"http://localhost:1",root,"python3",worker,
+        var options = new RefreshOptions(runId,1,"http://localhost:1",root,"python3",worker,
             List.of(),root.resolve("spool"),phase.equals("budget") ? 0.000001 : 60, phase.equals("recover-retained") ? worker : null);
-        assertThat(RefreshBatchMain.execute(options,source)).isEqualTo(code);
+        assertThat(new RefreshJobRunner().execute(options,source)).isEqualTo(code);
         var summary = CyclePlan.JSON.readTree(java.nio.file.Files.readString(root.resolve("summary.json")));
         assertThat(summary.path("jobStatus").asString()).isEqualTo("FAILED");
         assertThat(summary.path("pending").asLong()).isEqualTo(1);
@@ -117,7 +119,7 @@ class RefreshWorkPostgresTest {
         var failed = java.util.stream.StreamSupport.stream(summary.path("steps").spliterator(),false)
             .filter(step -> step.path("name").asString().equals(stepName)).findFirst().orElseThrow();
         assertThat(failed.path("exit_code").asInt()).isEqualTo(code);
-        var repository = RefreshBatchMain.repository(source,new org.springframework.jdbc.support.JdbcTransactionManager(source));
+        var repository = RefreshBatchConfiguration.repository(source,new org.springframework.jdbc.support.JdbcTransactionManager(source));
         var persisted = repository.getLastJobExecution("dataops-refresh",
             new org.springframework.batch.core.job.parameters.JobParametersBuilder().addString("runId",runId.toString()).toJobParameters());
         persisted = repository.getJobExecution(persisted.getId());
@@ -130,17 +132,17 @@ class RefreshWorkPostgresTest {
     void successful_worker_without_collection_receipt_fails_and_keeps_original_work_pending() throws Exception {
         Path worker = root.resolve("worker.py");
         Files.writeString(worker,"import sys\nsys.exit(0)\n");
-        RefreshBatchMain.Options options = new RefreshBatchMain.Options(runId,1,"http://localhost:1",root,"python3",worker,
+        RefreshOptions options = new RefreshOptions(runId,1,"http://localhost:1",root,"python3",worker,
             List.of(),root.resolve("spool"),60,null);
 
-        assertThat(RefreshBatchMain.execute(options,source)).isEqualTo(1);
+        assertThat(new RefreshJobRunner().execute(options,source)).isEqualTo(1);
 
         JsonNode summary = CyclePlan.JSON.readTree(Files.readString(root.resolve("summary.json")));
         assertThat(summary.path("jobStatus").asString()).isEqualTo("FAILED");
         assertThat(summary.path("pending").asLong()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_run_item WHERE outcome='PENDING'",Long.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM store_sync_state WHERE refresh_run_id IS NOT NULL",Long.class)).isEqualTo(1);
-        JobRepository repository = RefreshBatchMain.repository(source,new JdbcTransactionManager(source));
+        JobRepository repository = RefreshBatchConfiguration.repository(source,new JdbcTransactionManager(source));
         JobExecution latest = repository.getLastJobExecution("dataops-refresh",
             new JobParametersBuilder().addString("runId",runId.toString()).toJobParameters());
         JobExecution persisted = repository.getJobExecution(latest.getId());
@@ -150,6 +152,73 @@ class RefreshWorkPostgresTest {
         assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
         assertThat(failed.getExecutionContext().getInt("sourceExitCode")).isEqualTo(1);
         assertThat(failed.getWriteCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 3, 4})
+    @Timeout(30)
+    void parallel_spring_configuration_preserves_failure_restart_and_effective_settings(int sourceExitCode) throws Exception {
+        Path worker = root.resolve("parallel-worker.py");
+        Files.writeString(worker, parallelWorker(sourceExitCode));
+        RefreshOptions options = new RefreshOptions(runId, 2, "http://localhost:1", root, "python3", worker,
+            List.of(), root.resolve("spool"), 60, null, 2, 2);
+
+        assertThat(new RefreshJobRunner().execute(options, source)).isEqualTo(sourceExitCode);
+        JsonNode first = CyclePlan.JSON.readTree(Files.readString(root.resolve("summary.json")));
+        assertThat(first.path("collectionWorkers").asInt()).isEqualTo(2);
+        assertThat(first.path("effectiveConfigurationKnown").asBoolean()).isTrue();
+        List<Map<String, Object>> identities = jdbc.queryForList(
+            "SELECT capture_id,attempt_seq FROM refresh_run_item ORDER BY ordinal");
+        if (sourceExitCode != 0) {
+            assertThat(first.path("jobStatus").asString()).isEqualTo("FAILED");
+            assertThat(first.path("pending").asLong()).isEqualTo(2);
+            assertThat(first.path("steps").findValuesAsString("name")).doesNotContain("reconcile-completion");
+            assertThat(new RefreshJobRunner().execute(options, source)).isZero();
+        }
+        JsonNode completed = CyclePlan.JSON.readTree(Files.readString(root.resolve("summary.json")));
+        assertThat(completed.path("jobStatus").asString()).isEqualTo("COMPLETED");
+        assertThat(completed.path("pending").asLong()).isZero();
+        assertThat(completed.path("ready").asLong()).isEqualTo(2);
+        assertThat(completed.path("chunkSize").asInt()).isEqualTo(2);
+        assertThat(completed.path("collectionWorkers").asInt()).isEqualTo(2);
+        assertThat(completed.path("effectiveConfigurationKnown").asBoolean()).isTrue();
+        assertThat(jdbc.queryForList("SELECT capture_id,attempt_seq FROM refresh_run_item ORDER BY ordinal"))
+            .isEqualTo(identities);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM store_sync_state WHERE refresh_run_id IS NOT NULL", Long.class))
+            .isZero();
+    }
+
+    private String parallelWorker(int sourceExitCode) {
+        return """
+            import json, sys, time
+            from pathlib import Path
+            args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+            root = Path(__file__).parent
+            if '--prepare-context' in args:
+                for marker in root.glob('started-*.marker'):
+                    marker.unlink()
+                sys.exit(0)
+            request = json.loads(Path(args['--request']).read_text())
+            capture = request['observationId']
+            if args['--phase'] == 'collect':
+                (root / f"started-{request['storeId']}.marker").touch()
+                deadline = time.monotonic() + 5
+                while len(list(root.glob('started-*.marker'))) < 2:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError('Both collection workers must start before either can finish')
+                    time.sleep(0.01)
+                failed = root / 'failed-once.marker'
+                if request['storeId'] == 2 and %d != 0 and not failed.exists():
+                    failed.touch()
+                    sys.exit(%d)
+                response = dict(collected=True, captureId=capture, storeId=request['storeId'],
+                                attemptSeq=request['attemptSeq'], requestDigest='a' * 64)
+            else:
+                response = dict(captureId=capture, assessment='READY', changed=False,
+                    automaticApply=dict(captureId=capture, applied=0, alreadyApplied=0,
+                                        held=0, failed=0, unknown=0, items=[]))
+            Path(args['--receipt']).write_text(json.dumps(response))
+            """.formatted(sourceExitCode, sourceExitCode);
     }
 
     @Test void concurrent_coordinator_and_changed_parameters_are_rejected() throws Exception {

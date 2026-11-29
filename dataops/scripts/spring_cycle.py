@@ -87,7 +87,9 @@ def refresh(root, args, env):
         '--run-id', run_id, '--limit', str(args.max_items), '--server', args.server,
         '--work-dir', str(work), '--python', sys.executable, '--worker', str(SCRIPTS/'refresh_item.py'),
         '--spool-dir', str(spool.root.resolve()), '--max-seconds', str(args.crawl_hours*3600),
-        '--recovery-worker', str(SCRIPTS/'refresh_recovery.py')]
+        '--recovery-worker', str(SCRIPTS/'refresh_recovery.py'),
+        '--chunk-size', str(getattr(args, 'chunk_size', 5)),
+        '--collection-workers', str(getattr(args, 'collection_workers', 1))]
     if getattr(args, 'store_ids', None): command.extend(['--store-ids', ','.join(map(str, sorted(set(args.store_ids))))])
     started = time.time()
     code = invoke(command, {**env, 'DATAOPS_LAUNCHER_PID':str(os.getpid())}, root)

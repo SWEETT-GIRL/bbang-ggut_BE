@@ -259,6 +259,9 @@ def main(argv=None):
                         default=os.environ.get('DATAOPS_PUBLIC_DATASETS', 'bakeries').split(','))
     parser.add_argument('--max-pages', type=int, default=int(os.environ.get('DATAOPS_PUBLIC_MAX_PAGES', '100')))
     parser.add_argument('--max-items', type=int, default=int(os.environ.get('DATAOPS_CYCLE_MAX_ITEMS', '100')))
+    parser.add_argument('--chunk-size', type=int, default=5, help='최신화 체크포인트 간격 (1-100)')
+    parser.add_argument('--collection-workers', type=int, choices=(1, 2, 3, 4), default=1,
+                        help='외부 원본 수집 동시성; 운영 반영은 직렬 실행')
     parser.add_argument('--max-regions', type=int, default=int(os.environ.get('DATAOPS_SWEEP_MAX_REGIONS', '5')))
     parser.add_argument('--public-seconds', type=int, default=1800)
     parser.add_argument('--crawl-hours', type=float, default=0.25)
@@ -269,6 +272,8 @@ def main(argv=None):
     parser.add_argument('--baseline-version', type=cycle_id, default=os.environ.get('DATAOPS_BASELINE_VERSION', 'cloud-001'))
     parser.add_argument('--state-dir', type=Path, default=weekly_refresh.LOG_DIR.parent / 'freshness')
     args = parser.parse_args(argv)
+    if not 1 <= args.chunk_size <= 100:
+        parser.error('--chunk-size must be 1-100')
     if min(args.max_pages, args.max_items, args.max_regions, args.public_seconds, args.crawl_hours) <= 0:
         parser.error('all budgets must be positive')
     if not args.datasets or set(args.datasets) - set(DATASETS): parser.error('invalid datasets')

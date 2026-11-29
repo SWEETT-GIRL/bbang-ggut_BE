@@ -20,6 +20,16 @@ ITEMS = dict(attempted=20, changed=7, unchanged=10, partial=1, held=1, failed=1)
 
 
 class InvocationCountsTest(unittest.TestCase):
+    def test_refresh_forwards_bounded_collection_options_and_keeps_defaults(self):
+        with patch.object(spring_cycle, 'java_command', return_value=['java']), \
+                patch.object(spring_cycle, 'invoke', return_value=1) as invoke:
+            for chunk, workers in ((5,1),(10,4)):
+                self.args.chunk_size, self.args.collection_workers = chunk, workers
+                spring_cycle.refresh(self.root / f'options-{workers}', self.args, {'DATAOPS_AUTO_APPLY_ENABLED':'true'})
+                command = invoke.call_args.args[0]
+                self.assertEqual(command[command.index('--chunk-size')+1], str(chunk))
+                self.assertEqual(command[command.index('--collection-workers')+1], str(workers))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

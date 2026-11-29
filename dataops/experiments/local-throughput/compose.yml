@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4
+    container_name: dataops-1081-throughput
+    labels:
+      bbang.dataops.experiment: chunk-concurrency-1081
+    cpus: 2
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:25481:5432"
+    environment:
+      POSTGRES_PASSWORD: v01-local-only
+      TZ: Asia/Seoul
+      PGTZ: Asia/Seoul
+    volumes:
+      - ../local-baseline/init.sql:/docker-entrypoint-initdb.d/01-experiment.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d dataops"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

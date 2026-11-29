@@ -73,7 +73,7 @@ def verify_chunk_interruption(state, scenario, chunk_size):
     assert state['database']['capture_count'] == expected_captures, state['database']['capture_count']
 
 
-def phase(jar,directory,name,server,source,run_id,fault='none',extra_env=None,chunk_size=5):
+def phase(jar,directory,name,server,source,run_id,fault='none',extra_env=None,chunk_size=5,collection_workers=1):
     destination=directory/name; destination.mkdir()
     work=directory/'work'
     env=baseline.clean_env()
@@ -81,7 +81,8 @@ def phase(jar,directory,name,server,source,run_id,fault='none',extra_env=None,ch
     env.update(extra_env or {})
     args=baseline.java_command(jar,'sweetgirl.dataops.refresh.RefreshBatchMain')+[
         '--run-id',str(run_id),'--limit','20','--server',server,'--work-dir',str(work),
-        '--python',sys.executable,'--worker',str(HERE/'worker_probe.py'),'--chunk-size',str(chunk_size)]
+        '--python',sys.executable,'--worker',str(HERE/'worker_probe.py'),'--chunk-size',str(chunk_size),
+        '--collection-workers',str(collection_workers)]
     started=time.perf_counter(); wall=time.time()
     with (directory/(name+'.log')).open('w') as log:
         result=subprocess.run(args,env=env,cwd=directory,stdout=log,stderr=subprocess.STDOUT,timeout=180)
@@ -90,16 +91,21 @@ def phase(jar,directory,name,server,source,run_id,fault='none',extra_env=None,ch
     # Child watcher finishes in <=50ms normally. Waiting is outside measured coordinator runtime.
     if result.returncode == -9:
         marker=json.loads((destination/'crash.json').read_text())
-        deadline=time.monotonic()+5
-        while time.monotonic()<deadline:
-            process=subprocess.run(['ps','-o','stat=','-p',str(marker['child_pid'])],capture_output=True,text=True)
-            if process.returncode != 0 or process.stdout.strip().startswith('Z'): break
-            time.sleep(0.05)
-        else: raise AssertionError('Orphan child survived coordinator death')
+        children = {marker['child_pid']}
+        if (destination/'children.jsonl').exists():
+            children.update(json.loads(line)['pid'] for line in (destination/'children.jsonl').read_text().splitlines())
+        for child in children:
+            deadline=time.monotonic()+5
+            while time.monotonic()<deadline:
+                process=subprocess.run(['ps','-o','stat=','-p',str(child)],capture_output=True,text=True)
+                if process.returncode != 0 or process.stdout.strip().startswith('Z'): break
+                time.sleep(0.05)
+            else: raise AssertionError('Orphan child survived coordinator death')
     events=[json.loads(line) for line in (destination/'http.jsonl').read_text().splitlines()] if (destination/'http.jsonl').exists() else []
     summary=json.loads((work/'summary.json').read_text()) if result.returncode==0 else None
     if summary is not None:
         assert summary['chunkSize']==chunk_size, 'Measured chunk size differs from requested comparison'
+        assert summary['collectionWorkers']==collection_workers
     batch=metadata()
     state=dict(seconds=seconds,wall_seconds=wall_seconds,returncode=result.returncode,summary=summary,
         fetch_calls=sum('/restaurant/' in e['path'] for e in events),snapshot_posts=sum(e['path']=='/api/snapshots' for e in events),
