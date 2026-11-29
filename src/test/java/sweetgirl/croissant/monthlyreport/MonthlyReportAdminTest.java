@@ -195,7 +195,8 @@ class MonthlyReportAdminTest {
 			new ClassPathResource("db/migration/V20261005222055__monthly_report_single_member_run.sql"),
 			new ClassPathResource("db/migration/V20261005222056__monthly_report_operations.sql"),
 			new ClassPathResource("db/migration/V20261006055838__add_monthly_report_push_lease.sql"),
-			new ClassPathResource("db/migration/V20261130003531__monthly_report_auto_approval.sql"))
+			new ClassPathResource("db/migration/V20261130003531__monthly_report_auto_approval.sql"),
+			new ClassPathResource("db/migration/V20261130031243__monthly_report_run_retry_count.sql"))
 			.execute(source);
 		jdbc.execute(new ClassPathResource("db/migration/V20261006055839__add_monthly_report_admin_audit.sql")
 			.getContentAsString(StandardCharsets.UTF_8));
