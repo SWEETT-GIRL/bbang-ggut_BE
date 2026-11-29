@@ -11,7 +11,6 @@ import sweetgirl.dataops.proposal.entity.ChangeProposal;
 import sweetgirl.dataops.proposal.enums.ProposalStatus;
 import sweetgirl.dataops.proposal.repository.ChangeProposalRepository;
 import sweetgirl.dataops.snapshot.concurrency.StoreObservationBarrier;
-import sweetgirl.dataops.snapshot.service.ResponseDigests;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -57,7 +56,7 @@ public class MenuUpdateExclusionCommandService {
             INSERT INTO menu_update_exclusion(proposal_id,capture_id,policy_version,payload_sha256,reason,evidence)
             VALUES(?,?,?,?,?,CAST(? AS jsonb))
             """, candidate.proposalId(), capture.request().observationId(), version,
-            ResponseDigests.sha256(mapper.writeValueAsString(capture.request().payload())), evidence.reason(), mapper.writeValueAsString(evidence));
+            capture.payloadDigest(), evidence.reason(), mapper.writeValueAsString(evidence));
         int updated = jdbc.update("""
             UPDATE change_proposal SET status='EXCLUDED', apply_outcome_reason=?,
                 review_note='관측 원본과 정책으로 갱신 비대상 판정. menu_update_exclusion 근거 참조.',

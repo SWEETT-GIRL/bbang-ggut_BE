@@ -319,6 +319,28 @@ class MenuUpdateEvidencePolicyTest {
 		assertThatThrownBy(() -> policy.exclusion(price("3500"), payload, "123", "아메리카노")).hasMessage("STRUCTURE_CHANGED");
 	}
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {
+		"아메리카노(쿠키)", "아메리카노(머핀)", "아메리카노(판나코타)", "커피 머핀", "코코아 머핀",
+		"와인 무화과 깜빠뉴", "커피 시나몬롤", "밀크티 크레이프", "라떼 수플레", "커피 브리오슈",
+		"커피 피낭시에", "커피 쿠키", "커피번", "밀크티 스콘", "아메리카노(ICE)(쿠키)", "아메리카노 (ICE) 머핀"
+	})
+	void 사전에_없는_제품명과_괄호의_디저트_표기를_음료로_단정하지_않는다(String name) {
+		ObjectNode payload = payload(name, "COFFEE", "아메리카노 향을 넣은 쿠키");
+		assertThat(policy.exclusion(price("3500"), payload, "123", name)).as(name).isEmpty();
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {
+		"아메리카노", "바닐라 라떼", "아메리카노 (ICE)", "아메리카노(HOT)", "아메리카노 (ICE/HOT)",
+		"아메리카노 (ONLY ICE)", "아메리카노 ICE", "아메리카노 HOT L", "콜드브루 (500ml)"
+	})
+	void 음료_완제품명과_명확한_온도_크기_옵션은_제외할_수_있다(String name) {
+		ObjectNode payload = payload(name, "COFFEE", "");
+		assertThat(policy.exclusion(price("3500"), payload, "123", name).orElseThrow().reason())
+			.isEqualTo("BEVERAGE_MENU_EXCLUDED");
+	}
+
 	private void assertHold(ObjectNode payload, String name, String registered, String reason) {
 		assertThatThrownBy(() -> policy.verify(price("3500"), payload, "123", name, registered))
 			.isInstanceOf(AutomaticApplyException.Hold.class).hasMessage(reason);

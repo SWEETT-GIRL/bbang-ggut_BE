@@ -76,6 +76,8 @@ public class MenuUpdateEvidencePolicy {
 	public record MenuEvidence(String apolloId, String sourceMenuId, String name, String description,
 			String price, String group, boolean inRoot, String rule) {}
 
+	record MenuOccurrence(JsonNode menu, String groupName, boolean inRoot) {}
+
 	public Optional<ExclusionEvidence> exclusion(AutomaticCandidate candidate, JsonNode payload,
 			String externalId, String currentMenuName) {
 		if (candidate.source() != ProvenanceSource.BAEMIN
@@ -85,23 +87,34 @@ public class MenuUpdateEvidencePolicy {
 		JsonNode baemin = resolve(payload, root.path("baemin"));
 		if (!"PlaceDetail_BaeminData".equals(text(baemin.path("__typename")).orElse("")))
 			hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
+		List<MenuOccurrence> occurrences = rootOccurrences(payload, baemin);
+		List<MenuOccurrence> selected = occurrences.stream().filter(item -> hasMenuKey(item.menu(), key)).toList();
+		if (selected.size() != 1) return Optional.empty();
+		occurrences.addAll(groupOccurrences(payload, baemin));
+		if (!hasConsistentIdentities(occurrences, key)) return Optional.empty();
+		Optional<ExclusionEvidence> decision = classifyOccurrences(occurrences, key);
+		if (decision.isPresent()) verifyValue(candidate, selected.get(0).menu());
+		return decision;
+	}
+
+	private List<MenuOccurrence> rootOccurrences(JsonNode payload, JsonNode baemin) {
 		JsonNode menus = resolve(payload, baemin.path("menus"));
 		if (!menus.isArray()) hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
-		List<JsonNode> roots = new ArrayList<>();
-		List<JsonNode> all = new ArrayList<>();
-		List<String> groups = new ArrayList<>();
+		List<MenuOccurrence> occurrences = new ArrayList<>();
 		for (JsonNode reference : menus) {
 			JsonNode menu = resolve(payload, reference);
 			verifyMenuShape(menu);
-			all.add(menu); groups.add("");
-			if (key.equals(ReconcileService.menuKey(menu.path("name").asString()))) roots.add(menu);
+			occurrences.add(new MenuOccurrence(menu, "", true));
 		}
-		if (roots.size() != 1) return Optional.empty();
-		int rootCount = all.size();
-		JsonNode groupList = resolve(payload, baemin.path("menuGroups"));
-		if (!groupList.isArray() && !groupList.isNull() && !groupList.isMissingNode())
+		return occurrences;
+	}
+
+	private List<MenuOccurrence> groupOccurrences(JsonNode payload, JsonNode baemin) {
+		JsonNode groups = resolve(payload, baemin.path("menuGroups"));
+		if (!groups.isArray() && !groups.isNull() && !groups.isMissingNode())
 			hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
-		for (JsonNode reference : groupList) {
+		List<MenuOccurrence> occurrences = new ArrayList<>();
+		for (JsonNode reference : groups) {
 			JsonNode group = resolve(payload, reference);
 			JsonNode members = resolve(payload, group.path("menus"));
 			if (!"PlaceDetail_BaeminMenuGroup".equals(text(group.path("__typename")).orElse(""))
@@ -109,37 +122,52 @@ public class MenuUpdateEvidencePolicy {
 			for (JsonNode member : members) {
 				JsonNode menu = resolve(payload, member);
 				verifyMenuShape(menu);
-				all.add(menu); groups.add(group.path("name").asString());
+				occurrences.add(new MenuOccurrence(menu, group.path("name").asString(), false));
 			}
 		}
-		Set<String> ids = new HashSet<>(), sourceIds = new HashSet<>();
-		for (JsonNode menu : all) {
-			if (!key.equals(ReconcileService.menuKey(menu.path("name").asString()))) continue;
+		return occurrences;
+	}
+
+	private boolean hasConsistentIdentities(List<MenuOccurrence> occurrences, String key) {
+		Set<String> ids = new HashSet<>();
+		Set<String> sourceIds = new HashSet<>();
+		for (MenuOccurrence occurrence : occurrences) {
+			JsonNode menu = occurrence.menu();
+			if (!hasMenuKey(menu, key)) continue;
 			verifyMenuSource(menu);
 			String sourceId = text(menu.path("menuId")).orElse("");
-			if (sourceId.isBlank()) return Optional.empty();
-			ids.add(menu.path("id").asString()); sourceIds.add(sourceId);
+			if (sourceId.isBlank()) return false;
+			ids.add(menu.path("id").asString());
+			sourceIds.add(sourceId);
 		}
+		for (MenuOccurrence occurrence : occurrences) {
+			JsonNode menu = occurrence.menu();
+			if (!hasMenuKey(menu, key)
+				&& (ids.contains(menu.path("id").asString()) || sourceIds.contains(text(menu.path("menuId")).orElse("")))) return false;
+		}
+		return true;
+	}
+
+	private Optional<ExclusionEvidence> classifyOccurrences(List<MenuOccurrence> occurrences, String key) {
 		List<MenuEvidence> evidence = new ArrayList<>();
 		Set<String> reasons = new HashSet<>();
-		for (int index = 0; index < all.size(); index++) {
-			JsonNode menu = all.get(index);
+		for (MenuOccurrence occurrence : occurrences) {
+			JsonNode menu = occurrence.menu();
+			if (!hasMenuKey(menu, key)) continue;
 			String name = menu.path("name").asString();
-			if (!key.equals(ReconcileService.menuKey(name))) {
-				if (ids.contains(menu.path("id").asString()) || sourceIds.contains(text(menu.path("menuId")).orElse(""))) return Optional.empty();
-				continue;
-			}
 			String description = text(menu.path("desc")).orElse("");
 			boolean mixed = composition.isMixed(name, description, Set.of());
 			Optional<String> rule = mixed ? Optional.of("EXPLICIT_BAKERY_DRINK_COMPOSITION") : menuFilter.clearBeverageReason(name, description);
 			if (rule.isEmpty()) return Optional.empty();
 			reasons.add(mixed ? "MIXED_MENU_SET_EXCLUDED" : "BEVERAGE_MENU_EXCLUDED");
 			evidence.add(new MenuEvidence(menu.path("id").asString(), menu.path("menuId").asString(),
-				name, description, text(menu.path("price")).orElse(""), groups.get(index), index < rootCount, rule.get()));
+				name, description, text(menu.path("price")).orElse(""), occurrence.groupName(), occurrence.inRoot(), rule.get()));
 		}
-		if (reasons.size() != 1) return Optional.empty();
-		verifyValue(candidate, roots.get(0));
-		return Optional.of(new ExclusionEvidence(reasons.iterator().next(), List.copyOf(evidence)));
+		return reasons.size() == 1 ? Optional.of(new ExclusionEvidence(reasons.iterator().next(), List.copyOf(evidence))) : Optional.empty();
+	}
+
+	private boolean hasMenuKey(JsonNode menu, String key) {
+		return key.equals(ReconcileService.menuKey(menu.path("name").asString()));
 	}
 
 	private JsonNode placeRoot(JsonNode payload, String externalId) {

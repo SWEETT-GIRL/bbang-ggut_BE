@@ -70,7 +70,7 @@ class MenuUpdateExclusionPostgresTest {
         admin.execute("CREATE SCHEMA " + schema);
         source = new DriverManagerDataSource(url + "?currentSchema=" + schema, "postgres", "");
         jdbc = new JdbcTemplate(source);
-        jdbc.execute("CREATE TABLE response_capture(capture_id varchar(64) primary key, store_id bigint, source text, external_id text, payload jsonb, observed_at timestamptz, received_at timestamptz default clock_timestamp(), attempt_seq bigint, target_verified boolean, status text, processed_response jsonb)");
+        jdbc.execute("CREATE TABLE response_capture(capture_id varchar(64) primary key, store_id bigint, source text, external_id text, payload jsonb, payload_digest varchar(64) NOT NULL, observed_at timestamptz, received_at timestamptz default clock_timestamp(), attempt_seq bigint, target_verified boolean, status text, processed_response jsonb)");
         for (String file : List.of("V20260801100300__create_change_proposal.sql", "V20261127010000__automatic_capture_apply.sql", "V20261130010000__menu_update_exclusion.sql"))
             jdbc.execute(Files.readString(Path.of("src/main/resources/db/dataops-migration", file)));
         jdbc.execute("ALTER TABLE change_proposal ADD COLUMN apply_outcome_reason varchar(40)");
@@ -124,6 +124,17 @@ class MenuUpdateExclusionPostgresTest {
         assertThat(jdbc.queryForObject("SELECT jsonb_agg(to_jsonb(m) ORDER BY id)::text FROM menu m", String.class)).isEqualTo(menus);
         assertThat(jdbc.queryForObject("SELECT to_jsonb(s)::text FROM store_sync_state s", String.class)).isEqualTo(schedule);
         verifyNoInteractions(commands);
+    }
+
+    @Test void exclusion_reuses_the_stored_capture_digest_without_reserializing_payload() {
+        String canonicalDigest = sweetgirl.dataops.snapshot.service.ResponseDigests.sha256(
+            sweetgirl.dataops.snapshot.service.ResponseDigests.canonical(fixture.path("payload"), mapper));
+        String reserializedDigest = sweetgirl.dataops.snapshot.service.ResponseDigests.sha256(
+            mapper.writeValueAsString(queries.findCapture("first").request().payload()));
+        assertThat(reserializedDigest).isNotEqualTo(canonicalDigest);
+        assertThat(service.apply("first").excluded()).isEqualTo(2);
+        assertThat(jdbc.queryForList("SELECT e.payload_sha256=c.payload_digest FROM menu_update_exclusion e JOIN response_capture c ON c.capture_id=e.capture_id", Boolean.class))
+            .containsExactly(true, true);
     }
 
     @Test void crash_after_exclusion_commit_before_result_save_recovers_without_duplicate_evidence() {
@@ -245,8 +256,9 @@ class MenuUpdateExclusionPostgresTest {
         }, id).stream().findFirst();
     }
     private void capture(String id, JsonNode payload) {
-        jdbc.update("INSERT INTO response_capture(capture_id,store_id,source,external_id,payload,observed_at,target_verified,status,processed_response) VALUES(?,1001,'NAVER',?,CAST(? AS jsonb),clock_timestamp(),true,'PARTIAL',CAST(? AS jsonb))",
-            id, fixture.path("externalId").asString(), mapper.writeValueAsString(payload), "{\"assessment\":\"PARTIAL\",\"snapshotId\":10}");
+        jdbc.update("INSERT INTO response_capture(capture_id,store_id,source,external_id,payload,payload_digest,observed_at,target_verified,status,processed_response) VALUES(?,1001,'NAVER',?,CAST(? AS jsonb),?,clock_timestamp(),true,'PARTIAL',CAST(? AS jsonb))",
+            id, fixture.path("externalId").asString(), mapper.writeValueAsString(payload), sweetgirl.dataops.snapshot.service.ResponseDigests.sha256(
+                sweetgirl.dataops.snapshot.service.ResponseDigests.canonical(payload, mapper)), "{\"assessment\":\"PARTIAL\",\"snapshotId\":10}");
     }
     @SuppressWarnings("unchecked") private <T> T transactional(T target) {
         ProxyFactory proxy = new ProxyFactory(target);

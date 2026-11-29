@@ -39,7 +39,7 @@ public class AutomaticApplyQueryService {
 		this.provenance = provenance;
 	}
 
-	public record CaptureResponseDto(SnapshotSubmitRequest request, boolean verified, String status, JsonNode receipt) {}
+	public record CaptureResponseDto(SnapshotSubmitRequest request, boolean verified, String status, JsonNode receipt, String payloadDigest) {}
 	public record PlanResponseDto(String version, List<AutomaticCandidate> candidates, JsonNode results) {}
 	public record ProposalStateResponseDto(long id, ProposalStatus status, String reason) {
 		static ProposalStateResponseDto from(ChangeProposal proposal) {
@@ -68,7 +68,7 @@ public class AutomaticApplyQueryService {
 				mapper.readTree(row.getString("payload")), null, captureId, row.getString("external_id"),
 				row.getObject("observed_at", OffsetDateTime.class), row.getObject("attempt_seq", Long.class)),
 			row.getBoolean("target_verified"), row.getString("status"),
-			mapper.readTree(Objects.toString(row.getString("processed_response"), "null"))), captureId)
+			mapper.readTree(Objects.toString(row.getString("processed_response"), "null")), row.getString("payload_digest")), captureId)
 			.stream().findFirst().orElseThrow(() -> new AutomaticApplyException.Hold(AutomaticApplyException.Reason.CAPTURE_MISSING));
 	}
 	public boolean isLatestCapture(String captureId) {

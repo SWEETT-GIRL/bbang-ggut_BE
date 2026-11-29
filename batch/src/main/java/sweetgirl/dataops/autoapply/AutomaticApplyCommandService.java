@@ -85,9 +85,9 @@ public class AutomaticApplyCommandService {
 				BeverageFilter.class,
 				MenuCategoryClassifier.class,
 				MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuUpdateExclusionCommandService.class,
-				MenuUpdateEvidencePolicy.ExclusionEvidence.class, MenuUpdateEvidencePolicy.MenuEvidence.class, MenuCompositionPolicy.class, MenuProductTerms.class,
+				MenuUpdateEvidencePolicy.MenuOccurrence.class, MenuUpdateEvidencePolicy.ExclusionEvidence.class, MenuUpdateEvidencePolicy.MenuEvidence.class, MenuCompositionPolicy.class, MenuProductTerms.class,
 				MenuPriceUpdateSourceQueryService.Verification.class, ProposalCommandService.AutomaticApproval.class,
-				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class));
+				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class, CaptureResponseDto.class));
 	}
 
 	public String currentPolicyVersion() { return policyVersion; }
