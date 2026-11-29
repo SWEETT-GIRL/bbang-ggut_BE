@@ -263,6 +263,7 @@ def metrics(directory, command):
                       "menu_fallback_completed", "menu_source_not_provided", "menu_source_unverified",
                       "recovery_menu_decision_required", "hold_menu_policy_review",
                       "hold_permission_required", "hold_source_unknown", "hold_deletion_review", "hold_source_conflict",
+                      "hold_menu_source_id_conflict", "hold_menu_beverage_review", "hold_mixed_menu_set_review",
                       "baseline_stores", "baseline_mapped", "baseline_unmapped", "baseline_ambiguous",
                       "gate_passed", "gate_held", "gate_blocked", "gate_need_menu", "gate_review_pending",
                       "public_raw", "public_new", "public_upd", "public_unobserved",

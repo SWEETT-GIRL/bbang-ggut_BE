@@ -103,12 +103,13 @@ class SyncStateControllerTest {
 
 	@Test
 	void seed_시딩_결과를_반환한다() throws Exception {
-		given(syncSeedService.seed()).willReturn(new SeedResultResponse(30944, 30944, 0, 64));
+		given(syncSeedService.seed()).willReturn(new SeedResultResponse(30944, 30944, 0, 64, 2));
 
 		mockMvc.perform(post("/api/sync-states/seed"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.created").value(30944))
-			.andExpect(jsonPath("$.data.provenanceBackfilled").value(64));
+			.andExpect(jsonPath("$.data.provenanceBackfilled").value(64))
+			.andExpect(jsonPath("$.data.provenanceDeferredStores").value(2));
 	}
 
 	@Test

@@ -31,7 +31,9 @@ class BatchExecutionTest(unittest.TestCase):
                                         'recovery_attempted': 9, 'hold_permission_required': 9,
                                         'recovery_menu_decision_required': 1, 'recovery_pending': 10,
                                         'menu_fallback_completed': 2, 'menu_source_not_provided': 5,
-                                        'menu_source_unverified': 0, 'recovery_incomplete': 7}
+                                        'menu_source_unverified': 0, 'recovery_incomplete': 7,
+                                        'hold_menu_source_id_conflict': 1, 'hold_mixed_menu_set_review': 1,
+                                        'hold_menu_beverage_review': 0}
             execution.finish(1)
         metrics = journal.metrics(self.directory / 'runs', 'freshness-refresh')
         self.assertIn('result="auto_apply_applied"} 91', metrics)
@@ -45,6 +47,9 @@ class BatchExecutionTest(unittest.TestCase):
         self.assertIn('result="menu_source_not_provided"} 5', metrics)
         self.assertIn('result="menu_source_unverified"} 0', metrics)
         self.assertNotIn('result="recovery_incomplete"', metrics)
+        self.assertIn('result="hold_menu_source_id_conflict"} 1', metrics)
+        self.assertIn('result="hold_mixed_menu_set_review"} 1', metrics)
+        self.assertIn('result="hold_menu_beverage_review"} 0', metrics)
 
     def test_dashboard_separates_menu_coverage_and_actionable_recovery_without_fake_zero(self):
         dashboard = json.loads((Path(__file__).resolve().parents[3] /

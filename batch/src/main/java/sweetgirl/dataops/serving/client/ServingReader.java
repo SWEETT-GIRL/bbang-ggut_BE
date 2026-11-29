@@ -2,6 +2,7 @@ package sweetgirl.dataops.serving.client;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -20,6 +21,16 @@ import sweetgirl.dataops.snapshot.parser.BusinessHourRow;
 public class ServingReader {
 
 	private final JdbcTemplate prodJdbcTemplate;
+
+	public record MenuUpdateState(long menuId, String name, Integer price, LocalDateTime updatedAt,
+			boolean userAdded) {}
+
+	public List<MenuUpdateState> findMenuUpdateStates(long storeId) {
+		return prodJdbcTemplate.query("SELECT id,name,price,updated_at,created_by_member_id IS NOT NULL AS user_added "
+			+ "FROM menu WHERE store_id=? AND deleted_at IS NULL", (row, index) -> new MenuUpdateState(
+				row.getLong("id"), row.getString("name"), row.getObject("price", Integer.class),
+				row.getObject("updated_at", LocalDateTime.class), row.getBoolean("user_added")), storeId);
+	}
 
 	public long countActiveMatchedStores() {
 		Long count = prodJdbcTemplate.queryForObject(

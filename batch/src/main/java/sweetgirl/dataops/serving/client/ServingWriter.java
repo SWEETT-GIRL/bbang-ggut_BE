@@ -395,6 +395,19 @@ public class ServingWriter {
 			expectedStoreId,expectedExternalId,price,menuId,expectedPrice);
 	}
 
+	/** 갱신 기준을 검증한 뒤 이름·수정 시각이 바뀌었으면 같은 가격이어도 덮어쓰지 않는다. */
+	public int updateMenuPrice(sweetgirl.dataops.serving.dto.MenuPriceRevision revision, long expectedStoreId,
+			String expectedExternalId, Integer expectedPrice, Integer price) {
+		return prodJdbcTemplate.update(
+			"WITH approved_store AS MATERIALIZED (SELECT id FROM store "
+				+ "WHERE id=? AND naver_place_id=? AND status='ACTIVE' FOR UPDATE) "
+				+ "UPDATE menu m SET price=?,updated_at=now() FROM approved_store s "
+				+ "WHERE m.id=? AND m.store_id=s.id AND m.name=? "
+				+ "AND m.updated_at IS NOT DISTINCT FROM CAST(? AS TIMESTAMP) "
+				+ "AND m.price IS NOT DISTINCT FROM CAST(? AS INTEGER)" + MENU_WRITABLE,
+			expectedStoreId, expectedExternalId, price, revision.menuId(), revision.name(), revision.updatedAt(), expectedPrice);
+	}
+
 	/** 메뉴 설명 갱신 — 사용자 등록 메뉴(created_by_member_id)는 건드리지 않는다 (갱신 0행) */
 	public int updateMenuDescription(long menuId, String expectedDescription, String description) {
 		return prodJdbcTemplate.update(

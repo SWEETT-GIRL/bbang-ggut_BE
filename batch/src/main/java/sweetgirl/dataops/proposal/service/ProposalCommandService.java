@@ -229,7 +229,12 @@ public class ProposalCommandService {
 		return approveGuarded(proposalId, candidate, servingWriter, barrier, manifestRequest, null);
 	}
 
-	public record AutomaticApproval(String externalId, java.util.function.Consumer<ChangeProposal> verify) {}
+	public record AutomaticApproval(String externalId, java.util.function.Consumer<ChangeProposal> verify,
+			sweetgirl.dataops.serving.dto.MenuPriceRevision priceRevision) {
+		public AutomaticApproval(String externalId, java.util.function.Consumer<ChangeProposal> verify) {
+			this(externalId, verify, null);
+		}
+	}
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public ChangeProposalResponse approveAutomatically(Long proposalId, ServingWriter writer,
@@ -280,7 +285,8 @@ public class ProposalCommandService {
 				: manifestRequest == null ? null : manifestApplyGate.verifyBeforeWrite(proposal, manifestRequest);
 			if (manifestRequest != null && (verifiedExternalId == null || verifiedExternalId.isBlank()))
 				throw new AgentApplyHold("VERIFIED_EXTERNAL_ID_REQUIRED");
-			outcome = applyToServing(servingWriter, proposal, evidence, verifiedExternalId);
+			outcome = applyToServing(servingWriter, proposal, evidence, verifiedExternalId,
+				automatic == null ? null : automatic.priceRevision());
 		} catch (AgentApplyHold held) {
 			applyStateService.settleFailed(proposalId,"AGENT_APPROVAL_HELD",held.getMessage());
 			throw held;
@@ -347,7 +353,8 @@ public class ProposalCommandService {
 	 * </ul>
 	 */
 	private ApplyOutcome applyToServing(ServingWriter servingWriter, ChangeProposal proposal,
-			LocationEvidence evidence, String verifiedExternalId) {
+			LocationEvidence evidence, String verifiedExternalId,
+			sweetgirl.dataops.serving.dto.MenuPriceRevision priceRevision) {
 		boolean exactManifest = verifiedExternalId != null;
 		String target = proposal.getTarget();
 		long storeId = proposal.getStoreId();
@@ -450,13 +457,8 @@ public class ProposalCommandService {
 			return new ApplyOutcome("menu." + result.menuId(), note);
 		}
 		Matcher price = MENU_PRICE_TARGET.matcher(target);
-		if (price.matches()) {
-			Integer expectedPrice = oldValue.isNumber() ? oldValue.asInt() : null;
-			if (exactManifest) return requireApplied(target,servingWriter.updateMenuPrice(
-				Long.parseLong(price.group(1)),storeId,verifiedExternalId,expectedPrice,newValue.asInt()),target);
-			return requireApplied(target, servingWriter.updateMenuPrice(
-				Long.parseLong(price.group(1)), expectedPrice, newValue.asInt()), target);
-		}
+		if (price.matches()) return applyMenuPrice(servingWriter, proposal, Long.parseLong(price.group(1)),
+			oldValue, newValue, verifiedExternalId, priceRevision);
 		Matcher description = MENU_DESCRIPTION_TARGET.matcher(target);
 		if (description.matches()) {
 			if (exactManifest) return requireApplied(target,servingWriter.updateMenuDescription(
@@ -488,6 +490,22 @@ public class ProposalCommandService {
 				"menu." + removed.group(1));
 		}
 		throw new ProposalException(ProposalErrorCode.PROPOSAL_TARGET_UNSUPPORTED, target);
+	}
+
+	private ApplyOutcome applyMenuPrice(ServingWriter servingWriter, ChangeProposal proposal, long menuId,
+			JsonNode oldValue, JsonNode newValue, String verifiedExternalId,
+			sweetgirl.dataops.serving.dto.MenuPriceRevision revision) {
+		String target = proposal.getTarget();
+		Integer expectedPrice = oldValue.isNumber() ? oldValue.asInt() : null;
+		if (revision != null) {
+			if (verifiedExternalId == null || revision.menuId() != menuId)
+				throw new ProposalException(ProposalErrorCode.SERVING_VALUE_DRIFTED, target);
+			return requireApplied(target, servingWriter.updateMenuPrice(revision, proposal.getStoreId(), verifiedExternalId,
+				expectedPrice, newValue.asInt()), target);
+		}
+		if (verifiedExternalId != null) return requireApplied(target, servingWriter.updateMenuPrice(
+			menuId, proposal.getStoreId(), verifiedExternalId, expectedPrice, newValue.asInt()), target);
+		return requireApplied(target, servingWriter.updateMenuPrice(menuId, expectedPrice, newValue.asInt()), target);
 	}
 
 	/**

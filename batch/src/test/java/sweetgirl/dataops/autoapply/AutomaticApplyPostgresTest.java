@@ -66,6 +66,7 @@ class AutomaticApplyPostgresTest {
 		jdbc = new JdbcTemplate(source);
 		jdbc.execute("CREATE TABLE response_capture(capture_id varchar(64) primary key, store_id bigint, source text, external_id text, payload text, observed_at timestamptz, received_at timestamptz default now(), attempt_seq bigint, target_verified boolean, status text, processed_response text)");
 		jdbc.execute(Files.readString(Path.of("src/main/resources/db/dataops-migration/V20261127010000__automatic_capture_apply.sql")));
+		jdbc.execute(Files.readString(Path.of("src/main/resources/db/dataops-migration/V20261129060000__menu_price_update_source.sql")));
 		jdbc.execute("CREATE TABLE store(id bigint primary key, naver_place_id text, status text)");
 		jdbc.execute("CREATE TABLE menu_category(id bigint primary key, name text)");
 		jdbc.execute("CREATE TABLE menu(id bigint generated always as identity primary key, store_id bigint references store(id), name text, normalized_name text, price integer, description varchar(255), menu_category_id bigint, like_count bigint, created_at timestamp default now(), updated_at timestamp default now(), deleted_at timestamp, created_by_member_id bigint)");
@@ -94,7 +95,9 @@ class AutomaticApplyPostgresTest {
 			ProposalCommandService.AutomaticApproval approval = invocation.getArgument(3);
 			approval.verify().accept(proposal);
 			proposal.beginApply(UUID.randomUUID());
-			assertThat(serving.updateMenuPrice(1, 1, approval.externalId(), 3000, 3500)).isEqualTo(1);
+			assertThat(approval.priceRevision() == null
+				? serving.updateMenuPrice(1, 1, approval.externalId(), 3000, 3500)
+				: serving.updateMenuPrice(approval.priceRevision(), 1, approval.externalId(), 3000, 3500)).isEqualTo(1);
 			proposal.completeApply(null);
 			return null;
 		});
@@ -103,9 +106,13 @@ class AutomaticApplyPostgresTest {
 	}
 	private AutomaticApplyCommandService newService() {
 		var queries = transactional(new AutomaticApplyQueryService(source, mapper, repository, provenance));
+		org.springframework.beans.factory.support.StaticListableBeanFactory beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+		beans.addBean("servingReader", new sweetgirl.dataops.serving.client.ServingReader(jdbc));
 		return transactional(new AutomaticApplyCommandService(source, new DataSourceTransactionManager(source), mapper,
 			new StoreObservationBarrier(source, source), diagnostics, new NaverPlaceParser(), reconcile,
-			queries, new AutomaticApplyPolicy(mapper), commands, writer));
+			queries, new AutomaticApplyPolicy(mapper), commands, writer,
+			new MenuPriceUpdateSourceQueryService(source, beans.getBeanProvider(sweetgirl.dataops.serving.client.ServingReader.class),
+				new MenuUpdateEvidencePolicy(mapper))));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -117,7 +124,9 @@ class AutomaticApplyPostgresTest {
 	}
 
 	static Stream<Class<?>> changedPolicies() {
-		return Stream.of(BeverageFilter.class, MergePolicy.class, MenuCategoryClassifier.class);
+		return Stream.of(BeverageFilter.class, MergePolicy.class, MenuCategoryClassifier.class,
+			MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuCompositionPolicy.class,
+			sweetgirl.dataops.reconcile.policy.MenuProductTerms.class);
 	}
 
 	@ParameterizedTest
@@ -138,6 +147,20 @@ class AutomaticApplyPostgresTest {
 		var result = service.apply("current");
 		assertThat(result.held()).isEqualTo(1);
 		assertThat(result.items().get(0).reason()).isEqualTo("POLICY_CHANGED");
+		assertThat(jdbc.queryForObject("SELECT price FROM menu WHERE id=1", Integer.class)).isEqualTo(3000);
+		verify(commands, times(1)).approveAutomatically(anyLong(), any(), any(), any());
+	}
+
+	@Test void changed_product_terms_block_an_unfinished_saved_plan() {
+		when(commands.approveAutomatically(anyLong(), any(), any(), any()))
+			.thenThrow(new IllegalStateException("interrupted before claim"));
+		assertThatThrownBy(() -> service.apply("current")).hasMessage("interrupted before claim");
+		try (org.mockito.MockedStatic<sweetgirl.dataops.reconcile.policy.MenuProductTerms> terms =
+				mockStatic(sweetgirl.dataops.reconcile.policy.MenuProductTerms.class, CALLS_REAL_METHODS)) {
+			terms.when(sweetgirl.dataops.reconcile.policy.MenuProductTerms::definition).thenReturn("changed vocabulary");
+			service = newService();
+		}
+		assertThat(service.apply("current").items().get(0).reason()).isEqualTo("POLICY_CHANGED");
 		assertThat(jdbc.queryForObject("SELECT price FROM menu WHERE id=1", Integer.class)).isEqualTo(3000);
 		verify(commands, times(1)).approveAutomatically(anyLong(), any(), any(), any());
 	}
@@ -183,8 +206,11 @@ class AutomaticApplyPostgresTest {
 		assertThat(service.apply("current").applied()).isEqualTo(1);
 		verify(reconcile).reconcileAutomatic(eq(1L), isNull(), any(), eq(true), eq(false));
 	}
-	@Test void partial_naver_menus_can_apply_verified_same_source_baemin() {
+	@Test void partial_naver_menus_can_apply_verified_same_source_baemin() throws Exception {
 		jdbc.update("UPDATE response_capture SET status='PARTIAL', processed_response='{\"assessment\":\"PARTIAL\",\"snapshotId\":10}'");
+		tools.jackson.databind.JsonNode original = mapper.readTree(Files.readString(Path.of("src/test/resources/dataops/menu-update-source-evidence.json")));
+		jdbc.update("UPDATE response_capture SET payload=?", mapper.writeValueAsString(original.path("payload"))
+			.replace("900000001", "123").replace("초코마카롱(원형모양)", "소금빵"));
 		when(diagnostics.inspect(any())).thenReturn(new ResponseDiagnostics.Report("parser", List.of(
 			new ResponseDiagnostics.Issue("placeDetail.menus", "MENU_INCOMPLETE", "null", false)), true));
 		when(reconcile.reconcileAutomatic(eq(1L), any(), any(), eq(false), eq(true)))

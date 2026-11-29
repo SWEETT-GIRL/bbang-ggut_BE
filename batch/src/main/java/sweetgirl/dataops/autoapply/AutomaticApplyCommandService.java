@@ -3,6 +3,7 @@ package sweetgirl.dataops.autoapply;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
 
@@ -16,8 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import sweetgirl.dataops.snapshot.service.ResponseDigests;
 import sweetgirl.dataops.serving.client.ServingWriter;
+import sweetgirl.dataops.serving.client.ServingReader;
+import sweetgirl.dataops.serving.dto.MenuPriceRevision;
+import sweetgirl.dataops.reconcile.enums.ProvenanceSource;
 import sweetgirl.dataops.reconcile.policy.MergePolicy;
 import sweetgirl.dataops.reconcile.policy.BeverageFilter;
+import sweetgirl.dataops.reconcile.policy.MenuProductTerms;
 import sweetgirl.dataops.reconcile.policy.MenuCategoryClassifier;
 
 import sweetgirl.dataops.agentapply.AgentApplyHold;
@@ -49,12 +54,14 @@ public class AutomaticApplyCommandService {
 	private final AutomaticApplyPolicy policy;
 	private final ProposalCommandService commands;
 	private final AutomaticApplyWriter writer;
+	private final MenuPriceUpdateSourceQueryService menuSourceGate;
 	private final String policyVersion;
 
 	public AutomaticApplyCommandService(DataSource dataSource, PlatformTransactionManager transactionManager,
 			ObjectMapper mapper, StoreObservationBarrier barrier, ResponseDiagnostics diagnostics, NaverPlaceParser parser,
 			ReconcileService reconcile, AutomaticApplyQueryService queries,
-			AutomaticApplyPolicy policy, ProposalCommandService commands, AutomaticApplyWriter writer) {
+			AutomaticApplyPolicy policy, ProposalCommandService commands, AutomaticApplyWriter writer,
+			MenuPriceUpdateSourceQueryService menuSourceGate) {
 		this.jdbc = new JdbcTemplate(dataSource);
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -67,13 +74,16 @@ public class AutomaticApplyCommandService {
 		this.policy = policy;
 		this.commands = commands;
 		this.writer = writer;
+		this.menuSourceGate = menuSourceGate;
 		this.policyVersion = AutomaticApplyPolicy.VERSION + ":" + ResponseDigests.sha256(
-			diagnostics.runtimeParserDigest() + ResponseDigests.classes(
+			diagnostics.runtimeParserDigest() + MenuProductTerms.definition() + ResponseDigests.classes(
 				AutomaticApplyPolicy.class, ReconcileService.class, ProposalCommandService.class,
-				ServingWriter.class,
+				ServingWriter.class, ServingReader.class, ServingReader.MenuUpdateState.class, MenuPriceRevision.class,
 				MergePolicy.class,
 				BeverageFilter.class,
 				MenuCategoryClassifier.class,
+				MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuCompositionPolicy.class, MenuProductTerms.class,
+				MenuPriceUpdateSourceQueryService.Verification.class, ProposalCommandService.AutomaticApproval.class,
 				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class));
 	}
 
@@ -118,11 +128,17 @@ public class AutomaticApplyCommandService {
 			verifyCapture(capture);
 			var proposal = queries.findProposal(candidate.proposalId());
 			if (proposal.status() != ProposalStatus.PENDING) return AutomaticApplyItemResponseDto.from(proposal);
+			MenuPriceUpdateSourceQueryService.Verification menuVerification = menuSourceGate.verify(capture, candidate,
+				queries.findSources(capture.request().storeId()));
 			commands.approveAutomatically(candidate.proposalId(), writer.writer(), scope,
 				new ProposalCommandService.AutomaticApproval(capture.request().externalId(), locked -> {
 					verifyCapture(capture);
-					policy.verify(locked, candidate, capture.request().storeId(), queries.findSources(capture.request().storeId()));
-				}));
+					Map<String, ProvenanceSource> sources =
+						queries.findSources(capture.request().storeId());
+					MenuPriceUpdateSourceQueryService.Verification rechecked = menuSourceGate.verify(capture, candidate, sources);
+					if (!menuVerification.equals(rechecked)) throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT);
+					policy.verify(locked, candidate, capture.request().storeId(), sources, rechecked.registeredPriceBaseline());
+				}, menuVerification.revision()));
 			return new AutomaticApplyItemResponseDto(candidate.proposalId(), "APPLIED", "VALIDATED");
 		} catch (AutomaticApplyException.Hold | AgentApplyHold held) {
 			return new AutomaticApplyItemResponseDto(candidate.proposalId(), "HELD", held.getMessage());

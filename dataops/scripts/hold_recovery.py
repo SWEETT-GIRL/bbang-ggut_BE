@@ -68,7 +68,7 @@ def classify(receipt, reasons):
         return "CONFIGURATION_BLOCKED"
     if reasons & RECOLLECT_REASONS:
         return "WAITING"
-    if "MENU_POLICY_REVIEW_REQUIRED" in reasons:
+    if reasons & {"MENU_POLICY_REVIEW_REQUIRED", "MENU_BEVERAGE_REVIEW_REQUIRED", "MIXED_MENU_SET_REVIEW_REQUIRED"}:
         return "MENU_DECISION_REQUIRED"
     if reasons - (MENU_AVAILABILITY_REASONS | QUARANTINE_REASONS):
         return "REVIEW_REQUIRED"
@@ -233,7 +233,10 @@ class HoldRecovery:
         result["recovery_pending"] = 0
         held_kinds = {PERMISSION_REASON: "hold_permission_required", "SOURCE_UNKNOWN": "hold_source_unknown",
                       "DELETION_EVIDENCE_REQUIRES_REVIEW": "hold_deletion_review", "SOURCE_CONFLICT": "hold_source_conflict",
-                      "MENU_POLICY_REVIEW_REQUIRED": "hold_menu_policy_review"}
+                      "MENU_POLICY_REVIEW_REQUIRED": "hold_menu_policy_review",
+                      "MENU_SOURCE_ID_CONFLICT": "hold_menu_source_id_conflict",
+                      "MENU_BEVERAGE_REVIEW_REQUIRED": "hold_menu_beverage_review",
+                      "MIXED_MENU_SET_REVIEW_REQUIRED": "hold_mixed_menu_set_review"}
         result.update({kind: 0 for kind in held_kinds.values()})
         for _, path in self.latest.values():
             record = self.spool.read(path)

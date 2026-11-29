@@ -14,6 +14,13 @@ dependencies {
     testImplementation testFixtures(project(':core'))
 }
 
+tasks.named('processResources') {
+    from('../dataops/reference') {
+        include 'menu-product-terms.json'
+        into 'dataops'
+    }
+}
+
 // dataops(sweetgirl.dataops) 는 별도 레포에서 옮겨 온 코드다 — 원본과 같게 두려고 포맷·스타일 검사에서 뺀다.
 // 응답 구조 대응 에이전트가 파서 소스를 원본 이력과 대조하므로 일괄 재포맷하지 않는다. 정리는 별도 작업으로 한다.
 spotless {
