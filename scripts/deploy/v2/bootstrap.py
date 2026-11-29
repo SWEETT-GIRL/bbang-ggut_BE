@@ -15,7 +15,7 @@ REQUIRED = {
     'LAMBDA_CALLBACK_SECRET_KEY', 'ADMIN_API_KEY',
 }
 OPTIONAL = {'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET', 'GEMINI_API_KEY',
-            'DATAOPS_IMAGE_SYNC_API_KEY', 'DATAOPS_IMAGE_SYNC_ENABLED',
+            'DATAOPS_IMAGE_SYNC_API_KEY', 'DATAOPS_IMAGE_SYNC_ENABLED', 'DATAOPS_IMAGE_SYNC_WORKER_ENABLED',
             'AWS_CREDENTIALS_ACCESS_KEY', 'AWS_CREDENTIALS_SECRET_KEY',
             'OPENAI_API_KEY', 'CLAUDE_API_KEY', 'SLACK_ERROR_WEBHOOK_URL', 'OPS_SERVER_ERROR_ALERT_ENABLED',
             # 메모 초안 Redis. MODE 가 없으면 초안 기능은 뜨지 않는다.
@@ -46,6 +46,8 @@ def validate_secret(secret):
     images = env.get('DATAOPS_IMAGE_SYNC_ENABLED', 'false')
     if images not in ('true', 'false'):
         raise ValueError('DATAOPS_IMAGE_SYNC_ENABLED must be true or false')
+    if env.get('DATAOPS_IMAGE_SYNC_WORKER_ENABLED', images) not in ('true', 'false'):
+        raise ValueError('DATAOPS_IMAGE_SYNC_WORKER_ENABLED must be true or false')
     if images == 'true':
         key = env.get('DATAOPS_IMAGE_SYNC_API_KEY', '').strip()
         if len(key) < 32 or key == env.get('ADMIN_API_KEY', '').strip():
