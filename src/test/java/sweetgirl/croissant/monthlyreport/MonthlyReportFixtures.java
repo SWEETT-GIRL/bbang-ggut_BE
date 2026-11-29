@@ -87,7 +87,7 @@ public final class MonthlyReportFixtures {
 		return (ObjectNode)new ObjectMapper().readTree(PAYLOAD);
 	}
 
-	static Member eligibleMember(String nickname) {
+	public static Member eligibleMember(String nickname) {
 		Member member = new Member(nickname);
 		ReflectionTestUtils.setField(member, "id", 123L);
 		ReflectionTestUtils.setField(member, "createdAt", LocalDateTime.of(2025, 1, 1, 0, 0));
