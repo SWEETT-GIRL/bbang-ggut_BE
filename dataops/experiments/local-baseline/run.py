@@ -246,11 +246,31 @@ def start_app(jar, directory):
         session.close()
 
 
-def worker_phase(directory, phase, server, source, fault='none'):
+# 측정 시작 시 자식 프로세스가 실제로 불러온 모듈을 확인한다.
+# JAR뿐 아니라 실행기가 불러오는 Python 소스도 보존된 버전을 사용해야 한다.
+WORKER_BOOTSTRAP = """
+import hashlib, json, runpy, sys
+from pathlib import Path
+worker, expected_hash, evidence = sys.argv[1:4]
+sys.argv = [worker] + sys.argv[4:]
+namespace = runpy.run_path(worker, run_name='baseline_harness')
+actual = Path(namespace['sync_worker'].__file__).resolve()
+expected = Path(worker).resolve().parents[3] / 'dataops/scripts/sync_worker.py'
+actual_hash = hashlib.sha256(actual.read_bytes()).hexdigest()
+assert actual == expected and actual_hash == expected_hash, 'Executed legacy source does not match pinned baseline'
+Path(evidence).write_text(json.dumps(dict(harness=str(Path(worker).resolve()), source=str(actual), sha256=actual_hash)))
+raise SystemExit(namespace['main']())
+"""
+
+
+def worker_phase(directory, phase, server, source, fault='none', *, worker_path=None, worker_sha256=None):
     env = clean_env()
     env['DATAOPS_CAPTURE_DIR'] = str(directory / 'spool')
     phase_dir = directory / phase
-    args = [sys.executable, str(HERE / 'worker.py'), '--server', server, '--source', source,
+    worker_path = (worker_path or HERE / 'worker.py').resolve()
+    worker_sha256 = worker_sha256 or hashlib.sha256((worker_path.parents[3]/'dataops/scripts/sync_worker.py').read_bytes()).hexdigest()
+    evidence = directory / (phase + '-source.json')
+    args = [sys.executable, '-c', WORKER_BOOTSTRAP, str(worker_path), worker_sha256, str(evidence), '--server', server, '--source', source,
             '--output', str(phase_dir), '--fault', fault]
     started = time.perf_counter()
     wall_started = time.time()
@@ -261,7 +281,9 @@ def worker_phase(directory, phase, server, source, fault='none'):
     events = [json.loads(line) for line in (phase_dir / 'http.jsonl').read_text().splitlines()] if (phase_dir / 'http.jsonl').exists() else []
     summary = json.loads((phase_dir / 'summary.json').read_text()) if (phase_dir / 'summary.json').exists() else None
     records = [json.loads(p.read_text()) for p in (directory / 'spool').glob('*.json')]
-    result = {'seconds': elapsed, 'wall_seconds': wall_elapsed, 'returncode': completed.returncode, 'summary': summary,
+    executed_source = json.loads(evidence.read_text())
+    assert executed_source['sha256'] == worker_sha256
+    result = {'executed_source': executed_source, 'seconds': elapsed, 'wall_seconds': wall_elapsed, 'returncode': completed.returncode, 'summary': summary,
               'http_calls': len(events), 'fetch_calls': sum('/restaurant/' in e['path'] for e in events),
               'snapshot_posts': sum(e['path'] == '/api/snapshots' for e in events),
               'auto_apply_posts': sum(e['path'].endswith('/auto-apply') for e in events),
@@ -302,7 +324,8 @@ def verify_final(result):
     assert state['assessment_counts'] == {'READY': 16, 'PARTIAL': 2, 'HELD': 2}, state['assessment_counts']
 
 
-def run_case(jar, output, scenario, repeat):
+def run_case(jar, output, scenario, repeat, *, worker_path=None, worker_sha256=None):
+    worker_options = dict(worker_path=worker_path, worker_sha256=worker_sha256)
     directory = output / f'{scenario}-{repeat}'
     directory.mkdir()
     initial = reset_fixture()
@@ -315,11 +338,11 @@ def run_case(jar, output, scenario, repeat):
     try:
         app, log, server = start_app(jar, directory)
         source_url = f'http://127.0.0.1:{source.server_port}'
-        first = worker_phase(directory, 'first', server, source_url, scenario)
+        first = worker_phase(directory, 'first', server, source_url, scenario, **worker_options)
         result = {'scenario': scenario, 'repeat': repeat, 'initial_hash': digest(initial), 'first': first}
         if scenario == 'none':
             verify_final(first)
-            again = worker_phase(directory, 'no_due_rerun', server, source_url)
+            again = worker_phase(directory, 'no_due_rerun', server, source_url, **worker_options)
             verify_final(again)
             assert again['fetch_calls'] == 0 and again['snapshot_posts'] == 0
             result['no_due_rerun'] = again
@@ -327,7 +350,7 @@ def run_case(jar, output, scenario, repeat):
             assert first['returncode'] == -9, 'Crash boundary was not reached'
             marker = json.loads((directory / 'first/crash.json').read_text())
             result['fault'] = marker
-            retry = worker_phase(directory, 'immediate_restart', server, source_url)
+            retry = worker_phase(directory, 'immediate_restart', server, source_url, **worker_options)
             result['immediate_restart'] = retry
             result['automatic_full_recovery'] = not retry['database']['missing_capture_store_ids'] and not retry['database']['mismatches']
             # Prove retained observation identity is reused on delivery after a lost acknowledgement.
@@ -336,7 +359,7 @@ def run_case(jar, output, scenario, repeat):
             missing = retry['database']['missing_capture_store_ids']
             if missing:
                 result['lease_fixture'] = advance_expired_leases(missing)
-                finish = worker_phase(directory, 'after_lease_expiry', server, source_url)
+                finish = worker_phase(directory, 'after_lease_expiry', server, source_url, **worker_options)
                 result['after_lease_expiry'] = finish
             else:
                 finish = retry

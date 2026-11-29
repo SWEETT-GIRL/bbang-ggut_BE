@@ -17,6 +17,15 @@ spec=importlib.util.spec_from_file_location('cycle_experiment',HERE/'run.py')
 experiment=importlib.util.module_from_spec(spec);spec.loader.exec_module(experiment)
 baseline=experiment.baseline
 
+def verify_after_apply_fault(destination):
+    marker=json.loads((destination/'crash.json').read_text())
+    assert marker['boundary']=='after_apply' and marker.get('receipt'),marker
+    counts=marker['receipt'].get('automaticApply',{})
+    assert all(type(counts.get(key)) is int and counts[key]>=0 for key in ('applied','alreadyApplied','failed','unknown')),marker
+    assert counts['failed']==counts['unknown']==0 and counts['applied']+counts['alreadyApplied']>0,marker
+    return marker
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args();output=args.output.resolve();output.mkdir(parents=True,exist_ok=False)
@@ -49,6 +58,12 @@ def main():
                 if attempt==1 and scenario=='after_apply':
                     assert result.returncode==1,phase
                     assert baseline.measure_state()['capture_count']==8
+                    phase['fault']=verify_after_apply_fault(destination)
+                    progress=baseline.query('dataops', '''SELECT r.planned_count,
+                        count(*) FILTER (WHERE i.outcome IN ('READY','PARTIAL','HELD')) AS committed
+                        FROM refresh_run r JOIN refresh_run_item i USING(run_id) GROUP BY r.run_id''')
+                    assert len(progress)==1,progress
+                    phase['refresh_progress']=progress[0]
                 else:
                     assert result.returncode==0,phase
                     measured=baseline.measure_state();baseline.verify_final({'database':measured,'returncode':result.returncode})
@@ -58,7 +73,11 @@ def main():
             journal=[json.loads(path.read_text()) for path in (directory/'weekly/runs').glob('*.json')]
             refresh=sorted([row for row in journal if row['command']=='freshness-refresh'],key=lambda row:row['started_at'])
             assert refresh[-1]['reused_completed_execution'] and refresh[-1]['items_current']['attempted']==0
-            if scenario=='after_apply': assert refresh[-2]['items_current']['attempted']==13,refresh[-2]
+            if scenario=='after_apply':
+                resumed=refresh[-2];progress=phases[0]['refresh_progress']
+                assert resumed['batch']['processingModel']=='CHUNK' and resumed['batch']['chunkSize']==5,resumed
+                assert progress['committed']==5,progress
+                assert resumed['items_current']['attempted']==progress['planned_count']-progress['committed'],resumed
             assert len(baseline.Source.calls)==20
             report.append(dict(scenario=scenario,phases=phases,source_calls=len(baseline.Source.calls),
                 latest_metrics=refresh[-1]['items'],resumed_items=refresh[-2].get('items_current'),validated=True))

@@ -75,7 +75,8 @@ def run_case(jar,output,scenario):
         else:
             phases.append(comparison.phase(jar,directory,'first',server,source_url,run_id,'after_spool',
                 {'REFRESH_EXPERIMENT_EXPIRE_CAPTURE':'1'}))
-        assert phases[0]['returncode']==-9 and phases[0]['database']['capture_count']==7
+        assert phases[0]['returncode']==-9
+        comparison.verify_chunk_interruption(phases[0],'after_spool',chunk_size=5)
         state_id=baseline.query('dataops','SELECT id FROM store_sync_state WHERE store_id=9000008')[0]['id']
         assert requests.patch(f'{server}/api/sync-states/{state_id}/park',headers=headers,timeout=10).status_code==409
         assert requests.post(f'{server}/api/sync-states/{state_id}/failure',headers=headers,timeout=10).status_code==409
@@ -91,6 +92,7 @@ def run_case(jar,output,scenario):
         final=comparison.phase(jar,directory,'resumed',server,source_url,run_id)
         phases.append(final)
         assert final['returncode']==0 and final['summary']['pending']==0 and final['summary']['planned_count']==20
+        comparison.verify_chunk_completion(final)
         assert final['database']['capture_count']==21 and final['database']['effect_count']==34
         assert not final['database']['mismatches'] and not final['database']['missing_capture_store_ids']
         assert final['database']['duplicate_effect_count']==0
@@ -104,6 +106,7 @@ def run_case(jar,output,scenario):
         replay=comparison.phase(jar,directory,'completed_replay',server,source_url,run_id);phases.append(replay)
         assert replay['returncode']==0 and replay['fetch_calls']==0 and replay['snapshot_posts']==0
         assert replay['database']['effect_count']==34
+        comparison.verify_chunk_completion(replay)
         result=dict(scenario=scenario,phases=phases,history=history,validated=True)
         baseline.save(directory/'result.json',result)
         return result

@@ -1,6 +1,7 @@
 """Safety and evidence checks, independent of the destructive fixture reset."""
 from contextlib import contextmanager
 import json
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -48,6 +49,27 @@ class ExperimentSafetyTest(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn('loopback', result.stderr)
             self.assertFalse(destination.exists())
+
+    def test_child_executes_frozen_worker_and_rejects_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            harness=root/'baseline-source/dataops/experiments/local-baseline/worker.py'
+            source=root/'baseline-source/dataops/scripts/sync_worker.py'
+            harness.parent.mkdir(parents=True);source.parent.mkdir(parents=True)
+            source.write_text("VALUE = 'frozen'\n")
+            harness.write_text("from pathlib import Path\nimport sys\nsys.path.insert(0,str(Path(__file__).resolve().parents[3]/'dataops/scripts'))\nimport sync_worker\ndef main():\n    print(sync_worker.VALUE)\n    return 0\n")
+            (root/'sync_worker.py').write_text("raise AssertionError('Working copy was imported')\n")
+            expected=hashlib.sha256(source.read_bytes()).hexdigest()
+            evidence=root/'source.json'
+            command=[sys.executable,'-c',run.WORKER_BOOTSTRAP,str(harness),expected,str(evidence)]
+            result=subprocess.run(command,cwd=root,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(result.stdout.strip(),'frozen')
+            self.assertEqual(json.loads(evidence.read_text())['source'],str(source.resolve()))
+            source.write_text("VALUE = 'changed'\n")
+            result=subprocess.run(command,cwd=root,capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('does not match pinned baseline',result.stderr)
 
     def test_process_success_is_not_sufficient_for_complete_business_result(self):
         result = {'returncode': 0, 'database': {'mismatches': [], 'missing_capture_store_ids': [9000009]}}

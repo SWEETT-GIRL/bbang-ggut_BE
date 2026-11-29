@@ -14,6 +14,9 @@ import time
 from types import SimpleNamespace
 import uuid
 
+SCENARIOS = ['normal','baseline_page','public_page','candidate_commit','closure_commit',
+             'search_tail','discovery_commit','partial_pull','blocked_verify','closure_unknown','zero_discovery']
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 spec = importlib.util.spec_from_file_location('baseline', HERE.parent/'local-baseline/run.py')
@@ -40,6 +43,21 @@ def reset():
                 VALUES(%s,%s,%s,'ACTIVE',%s,'서울특별시','마포구','연남동')''',
                 (sid,name,f'서울특별시 마포구 성미산로 {sid}',str(9900900+sid)))
     return baseline.digest(baseline.serving_state())
+
+
+def wait_worker_stopped(worker, seconds=5):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        process = subprocess.run(['ps','-o','stat=','-p',str(worker)],capture_output=True,text=True)
+        if process.returncode != 0 or process.stdout.strip().startswith('Z'): return
+        time.sleep(0.05)
+    raise AssertionError('Orphan stage worker remains alive')
+
+
+def verify_closure_proposal(proposals):
+    assert len(proposals)==1 and proposals[0]['store_id']==103 and proposals[0]['status']=='PENDING',proposals
+    value=proposals[0]['new_value']
+    assert value['status']=='DELETED' and value['mgmtNo']=='CLOSE-1' and value['evidence']=='HTTP_ABSENT',proposals
 
 
 def phase(case, track, fault='none', max_pages=5):
@@ -71,11 +89,7 @@ def phase(case, track, fault='none', max_pages=5):
     elapsed=time.perf_counter()-started
     if result.returncode < 0:
         marker=next(case.glob('fault-*.json')); worker=json.loads(marker.read_text())['worker_pid']
-        for _ in range(100):
-            try: os.kill(worker,0)
-            except ProcessLookupError: break
-            time.sleep(0.05)
-        else: raise AssertionError('Orphan stage worker remains alive')
+        wait_worker_stopped(worker)
     return dict(track=track,fault=fault,exit_code=result.returncode,seconds=elapsed,metadata=metadata(),stages=stage_state())
 
 
@@ -111,7 +125,7 @@ def case_run(output,scenario,repeat):
     candidates=baseline.query('dataops','SELECT mgmt_no,naver_place_id,status FROM new_store_candidate ORDER BY mgmt_no')
     assert [row['mgmt_no'] for row in candidates]==(['NEW-1'] if scenario=='zero_discovery' else ['GAP-1','NEW-1']),candidates
     proposals=baseline.query('dataops',"SELECT store_id,status,new_value FROM change_proposal WHERE target='store.status'")
-    assert len(proposals)==1 and proposals[0]['store_id']==103 and proposals[0]['status']=='PENDING',proposals
+    verify_closure_proposal(proposals)
     final=baseline.digest(baseline.serving_state()); assert initial==final
     closure=json.loads((case/'public/matching/closure-summary.json').read_text())
     assert closure['observed']==2 and closure['held']==1 and closure['unknown']==0
@@ -134,8 +148,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--repeats',type=int,default=1,choices=range(1,4))
-    parser.add_argument('--scenarios',nargs='+',default=['normal','baseline_page','public_page','candidate_commit','closure_commit',
-        'search_tail','discovery_commit','partial_pull','blocked_verify','closure_unknown','zero_discovery'])
+    parser.add_argument('--scenarios',nargs='+',choices=SCENARIOS,default=SCENARIOS)
     args=parser.parse_args(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=False)
     container=baseline.guard()
     jar=ROOT/'batch/build/libs/batch-0.0.1-SNAPSHOT.jar'
