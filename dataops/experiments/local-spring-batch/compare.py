@@ -128,7 +128,7 @@ def run():
     old_jar=(args.baseline/'baseline-source/batch/build/libs/batch-0.0.1-SNAPSHOT.jar').resolve()
     jar=baseline.ROOT/'batch/build/libs/batch-0.0.1-SNAPSHOT.jar'
     assert hashlib.sha256(old_jar.read_bytes()).hexdigest()==old_manifest['jar_sha256']
-    assert hashlib.sha256((baseline.ROOT/'dataops/scripts/sync_worker.py').read_bytes()).hexdigest()==old_manifest['worker_sha256']
+    assert hashlib.sha256((args.baseline/'baseline-source/dataops/scripts/sync_worker.py').read_bytes()).hexdigest()==old_manifest['worker_sha256']
     assert hashlib.sha256((baseline.HERE/'input.json').read_bytes()).hexdigest()==old_manifest['fixture_sha256']
     with (output/'migrate.log').open('w') as log:
         subprocess.run(baseline.java_command(jar,'sweetgirl.dataops.migration.DataopsMigrationMain'),env=baseline.clean_env(),cwd=output,
