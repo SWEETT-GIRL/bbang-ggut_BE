@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -19,6 +20,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.infrastructure.item.Chunk;
@@ -91,9 +96,12 @@ class RefreshAsyncTest {
             throw new AssertionError("Unexpected completion");
         });
         RefreshAsyncProcessor processor = new RefreshAsyncProcessor(client,2,5);
-        processor.process(target(1));
-        assertThat(started.await(5,TimeUnit.SECONDS)).isTrue();
-        processor.afterStep(step());
+        try {
+            processor.process(target(1));
+            assertThat(started.await(5,TimeUnit.SECONDS)).isTrue();
+        } finally {
+            processor.afterStep(step());
+        }
         assertThat(interrupted.getCount()).isZero();
     }
 
@@ -134,11 +142,13 @@ class RefreshAsyncTest {
             throw new AssertionError("Unexpected completion");
         });
         RefreshAsyncProcessor processor = new RefreshAsyncProcessor(client,2,5);
-        processor.process(target(1));
-        assertThat(started.await(5,TimeUnit.SECONDS)).isTrue();
+        StepExecution execution = step();
         try {
+            processor.process(target(1));
+            assertThat(started.await(5,TimeUnit.SECONDS)).isTrue();
             Thread.currentThread().interrupt();
-            processor.afterStep(step());
+            assertThat(processor.afterStep(execution).getExitCode()).isEqualTo("FAILED");
+            assertThat(execution.getStatus()).isEqualTo(BatchStatus.FAILED);
             assertThat(stopped.getCount()).isZero();
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
@@ -147,9 +157,56 @@ class RefreshAsyncTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {3, 4})
+    void later_failure_stops_queued_collection_before_writer_reaches_it(int exitCode) throws Exception {
+        RefreshWorkerClient client = mock(RefreshWorkerClient.class);
+        RefreshItemWriter delegate = mock(RefreshItemWriter.class);
+        CountDownLatch active = new CountDownLatch(2);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch failSecond = new CountDownLatch(1);
+        AtomicInteger collected = new AtomicInteger();
+        RefreshWorkerClient.WorkerFailure sourceFailure =
+            new RefreshWorkerClient.WorkerFailure(exitCode, "Injected source failure");
+        when(client.collectValidated(any())).thenAnswer(call -> {
+            RefreshWorkRepository.Work work = call.getArgument(0);
+            collected.incrementAndGet();
+            active.countDown();
+            if (work.ordinal() == 1) {
+                assertThat(releaseFirst.await(5, TimeUnit.SECONDS)).isTrue();
+            } else if (work.ordinal() == 2) {
+                assertThat(failSecond.await(5, TimeUnit.SECONDS)).isTrue();
+                throw sourceFailure;
+            }
+            return new RefreshWorkerClient.Prepared(work, "a".repeat(64));
+        });
+        RefreshAsyncProcessor processor = new RefreshAsyncProcessor(client, 2, 10);
+        try {
+            List<Future<RefreshWorkerClient.Prepared>> pending = new ArrayList<>();
+            for (int ordinal = 1; ordinal <= 10; ordinal++) {
+                pending.add(processor.process(target(ordinal)));
+            }
+            assertThat(active.await(5, TimeUnit.SECONDS)).isTrue();
+            failSecond.countDown();
+            assertThatThrownBy(() -> pending.get(9).get(3, TimeUnit.SECONDS))
+                .hasRootCause(sourceFailure);
+            assertThat(collected.get()).isEqualTo(2);
+            assertThat(pending.get(0).isDone()).isFalse();
+            releaseFirst.countDown();
+            assertThatThrownBy(() -> new RefreshAsyncWriter(delegate).write(new Chunk<>(pending)))
+                .isSameAs(sourceFailure);
+            verifyNoInteractions(delegate);
+        } finally {
+            releaseFirst.countDown();
+            failSecond.countDown();
+            processor.afterStep(step());
+        }
+    }
+
     private StepExecution step() {
-        StepExecution step = mock(StepExecution.class);
-        when(step.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
+        StepExecution step = new StepExecution(1L, "refresh-items", mock(JobExecution.class));
+        step.setStatus(BatchStatus.COMPLETED);
+        step.setExitStatus(ExitStatus.COMPLETED);
         return step;
     }
 }

@@ -32,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.configuration.support.MapJobRegistry;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
@@ -45,6 +46,7 @@ import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.batch.core.step.tasklet.TaskletStep;
 import org.springframework.batch.infrastructure.item.Chunk;
+import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -299,6 +301,50 @@ class RefreshChunkPostgresTest {
         work.prepareClaims(runId);
     }
 
+    @Test
+    void interrupted_shutdown_persists_failure_and_does_not_run_reconciliation() throws Exception {
+        RefreshAsyncProcessor processor = new RefreshAsyncProcessor(mock(RefreshWorkerClient.class), 2, 5);
+        AtomicBoolean reconciled = new AtomicBoolean();
+        try (RefreshWorkRepository work = new RefreshWorkRepository(source.getConnection())) {
+            JobRepository repository = RefreshBatchConfiguration.repository(work.dataSource(), work.transactionManager());
+            StepExecutionListener interruptBeforeShutdown = new StepExecutionListener() {
+                @Override public ExitStatus afterStep(StepExecution execution) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            };
+            StepExecutionListener clearAfterShutdown = new StepExecutionListener() {
+                @Override public ExitStatus afterStep(StepExecution execution) {
+                    Thread.interrupted();
+                    return null;
+                }
+            };
+            // afterStep은 등록 역순으로 호출한다. 상태 판정 후 테스트의 JDBC 관측을 위해 interrupt만 지운다.
+            Step process = new StepBuilder("refresh-items", repository)
+                .tasklet((contribution, context) -> RepeatStatus.FINISHED, work.transactionManager())
+                .listener(clearAfterShutdown)
+                .listener((StepExecutionListener)processor)
+                .listener(interruptBeforeShutdown)
+                .build();
+            Step reconcile = new StepBuilder("reconcile-completion", repository)
+                .tasklet((contribution, context) -> {
+                    reconciled.set(true);
+                    return RepeatStatus.FINISHED;
+                }, work.transactionManager()).build();
+            Job job = new JobBuilder("refresh-shutdown-test", repository).start(process).next(reconcile).build();
+
+            JobExecution execution = launchJob(repository, job);
+
+            assertThat(execution.getStatus()).isEqualTo(BatchStatus.FAILED);
+            assertThat(execution.getExitStatus().getExitCode()).isEqualTo("FAILED");
+            assertThat(persisted(execution).getStatus()).isEqualTo(BatchStatus.FAILED);
+            assertThat(reconciled).isFalse();
+        } finally {
+            Thread.interrupted();
+            processor.afterStep(new StepExecution(1L, "cleanup", mock(JobExecution.class)));
+        }
+    }
+
     @SuppressWarnings("removal")
     private JobExecution launch(RefreshWorkRepository work, RefreshWorkerClient client, Consumer<StepExecution> afterWrite) throws Exception {
         return launch(work,client,afterWrite,5,1);
@@ -332,6 +378,10 @@ class RefreshChunkPostgresTest {
         }
         assertThat(step).isInstanceOf(TaskletStep.class);
         Job job = new JobBuilder("refresh-chunk-test",repository).start(step).build();
+        return launchJob(repository, job);
+    }
+
+    private JobExecution launchJob(JobRepository repository, Job job) throws Exception {
         MapJobRegistry registry = new MapJobRegistry();
         registry.register(job);
         TaskExecutorJobOperator operator = new TaskExecutorJobOperator();

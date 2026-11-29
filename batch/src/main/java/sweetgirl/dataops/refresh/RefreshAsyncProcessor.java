@@ -4,6 +4,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.listener.StepExecutionListener;
 import org.springframework.batch.core.step.StepExecution;
@@ -13,6 +15,7 @@ public class RefreshAsyncProcessor implements
         ItemProcessor<RefreshWorkRepository.Work, Future<RefreshWorkerClient.Prepared>>, StepExecutionListener {
     private final RefreshWorkerClient workerClient;
     private final ThreadPoolExecutor executor;
+    private final AtomicReference<Throwable> collectionFailure = new AtomicReference<>();
 
     public RefreshAsyncProcessor(RefreshWorkerClient workerClient, int workers, int chunkSize) {
         if (workers < 1 || workers > 4 || chunkSize < 1 || chunkSize > 100) {
@@ -27,7 +30,21 @@ public class RefreshAsyncProcessor implements
     @Override
     public Future<RefreshWorkerClient.Prepared> process(RefreshWorkRepository.Work target) {
         workerClient.validateCollection(target);
-        return executor.submit(() -> workerClient.collectValidated(target));
+        return executor.submit(() -> collectUnlessFailed(target));
+    }
+
+    private RefreshWorkerClient.Prepared collectUnlessFailed(RefreshWorkRepository.Work target) throws Exception {
+        Throwable previousFailure = collectionFailure.get();
+        if (previousFailure != null) {
+            // 실행 순서가 뒤바뀌어도 원래 실패 원인과 종료 코드를 잃지 않는다.
+            throw new IllegalStateException("Collection stopped after peer failure", previousFailure);
+        }
+        try {
+            return workerClient.collectValidated(target);
+        } catch (Exception | Error failure) {
+            collectionFailure.compareAndSet(null, failure);
+            throw failure;
+        }
     }
 
     @Override
@@ -39,9 +56,11 @@ public class RefreshAsyncProcessor implements
             ShutdownResult result = awaitWorkers();
             interrupted |= result.interrupted();
             if (!result.terminated()) {
+                stepExecution.upgradeStatus(BatchStatus.FAILED);
                 return ExitStatus.FAILED.addExitDescription("Collection workers did not terminate");
             }
             if (interrupted) {
+                stepExecution.upgradeStatus(BatchStatus.FAILED);
                 return ExitStatus.FAILED.addExitDescription("Interrupted while stopping collection workers");
             }
             return stepExecution.getExitStatus();
