@@ -16,6 +16,9 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MonthlyReportPush {
+	/** 자동으로 다시 보내는 횟수의 상한. 발송 대상 조회(findDue)와 어드민 상태 쿼리도 같은 값을 쓴다 */
+	public static final int MAX_AUTO_ATTEMPTS = 5;
+
 	@Column(name = "created_at", insertable = false, updatable = false)
 	private Instant createdAt;
 
@@ -97,7 +100,7 @@ public class MonthlyReportPush {
 	}
 
 	public boolean retry() {
-		if (done || attempts < 5 || (leaseExpiresAt != null && leaseExpiresAt.isAfter(Instant.now()))) {
+		if (done || attempts < MAX_AUTO_ATTEMPTS || (leaseExpiresAt != null && leaseExpiresAt.isAfter(Instant.now()))) {
 			return false;
 		}
 		releaseDelivery();
@@ -113,5 +116,17 @@ public class MonthlyReportPush {
 		releaseDelivery();
 		errorCode = "PUSH_FAILED";
 		nextAttemptAt = Instant.now().plusSeconds(300L * attempts);
+	}
+
+	/**
+	 * 다시 보내도 같은 결과인 실패(토큰이 전부 죽었거나 키 · 설정이 맞지 않는다). 자동 재시도를 여기서 끝낸다.
+	 *
+	 * <p>끝난 것으로 닫지는 않는다 — 원인을 고친 뒤 어드민이 수동으로 다시 보낼 수 있어야 한다. 그래서 시도 횟수를 상한으로
+	 * 올려 "자동 재시도를 다 쓴" 상태로 둔다. 실제로 몇 번 보냈는지는 {@code totalAttempts} 에 남아 있다.
+	 */
+	public void reject() {
+		releaseDelivery();
+		errorCode = "PUSH_REJECTED";
+		attempts = MAX_AUTO_ATTEMPTS;
 	}
 }

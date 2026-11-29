@@ -40,7 +40,7 @@ public class MonthlyReportPushCommandService {
 			push.complete();
 			return Optional.empty();
 		}
-		if (push.getAttempts() >= 5) {
+		if (push.getAttempts() >= MonthlyReportPush.MAX_AUTO_ATTEMPTS) {
 			push.fail();
 			return Optional.empty();
 		}
@@ -60,6 +60,7 @@ public class MonthlyReportPushCommandService {
 				case SENT -> push.complete();
 				case SKIPPED -> push.skip("NO_ELIGIBLE_DELIVERY");
 				case FAILED -> push.fail();
+				case REJECTED -> push.reject();
 			}
 		});
 	}

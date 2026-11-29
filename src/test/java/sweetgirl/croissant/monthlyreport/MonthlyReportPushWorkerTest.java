@@ -101,6 +101,25 @@ class MonthlyReportPushWorkerTest {
 	}
 
 	@Test
+	void rejectedPushStopsAutoRetryAndStaysManuallyRetryable() {
+		MonthlyReportPush push = due();
+		when(dispatcher.dispatchWithResult(any(), any(), any())).thenReturn(PushDispatcher.Result.REJECTED);
+
+		worker.sendScheduledReportPush(1L);
+
+		// 한 번 보냈을 뿐이지만 자동 재시도는 끝났다(발송 대상 조회는 attempts < 5 만 고른다) — 닫지는 않는다
+		assertThat(push.getErrorCode()).isEqualTo("PUSH_REJECTED");
+		assertThat(push.getAttempts()).isEqualTo(MonthlyReportPush.MAX_AUTO_ATTEMPTS);
+		assertThat(push.getTotalAttempts()).isEqualTo(1);
+		assertThat(push.isDone()).isFalse();
+		assertThat(push.getLeaseToken()).isNull();
+		// 원인을 고친 뒤 어드민이 다시 보낼 수 있다
+		assertThat(push.retry()).isTrue();
+		assertThat(push.getAttempts()).isZero();
+		assertThat(push.getManualRetries()).isEqualTo(1);
+	}
+
+	@Test
 	void activeClaimExcludesSecondWorkerAndExpiredClaimRejectsOldResult() {
 		MonthlyReportPush push = due();
 		MonthlyReportPushCommandService.DeliveryClaim first = commandService.claimScheduledPush(1L).orElseThrow();
