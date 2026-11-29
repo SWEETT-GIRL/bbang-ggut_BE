@@ -1,0 +1,41 @@
+name: sweetgirl-prod-kafka-ha
+
+services:
+  kafka-ha:
+    image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+    container_name: sweetgirl-dataops-kafka-ha
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1
+    stop_grace_period: 30s
+    volumes:
+      - kafka-ha-data:/var/lib/kafka/data
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:?Common KRaft cluster ID is required}
+      KAFKA_NODE_ID: ${KAFKA_NODE_ID:?Kafka node ID is required}
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: CLIENT://${KAFKA_PRIVATE_IP:?Kafka host IP is required}:29094,ADMIN://127.0.0.1:19094,CONTROLLER://${KAFKA_PRIVATE_IP}:29095
+      KAFKA_ADVERTISED_LISTENERS: CLIENT://${KAFKA_PRIVATE_IP}:29094,ADMIN://127.0.0.1:19094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CLIENT:PLAINTEXT,ADMIN:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: CLIENT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: ${KAFKA_QUORUM_VOTERS:?All three controllers are required}
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_UNCLEAN_LEADER_ELECTION_ENABLE: "false"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms192m -Xmx384m"
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kafka-ha-data:
+    external: true
+    name: sweetgirl-dataops-kafka-ha-data
