@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import javax.sql.DataSource;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -98,36 +100,113 @@ public class AutomaticApplyCommandService {
 			CaptureResponseDto capture = queries.findCapture(captureId);
 			PlanResponseDto plan;
 			try {
-				plan = queries.findPlan(captureId).orElseGet(() -> {
-					verifyCapture(capture);
-					return transaction.execute(status -> prepare(capture));
-				});
+				plan = loadPlan(capture);
 			} catch (AutomaticApplyException.Hold held) {
 				return AutomaticApplyResponseDto.from(captureId, held.getMessage(), List.of());
 			}
-			List<AutomaticApplyItemResponseDto> items = new ArrayList<>();
-			for (AutomaticCandidate candidate : Objects.requireNonNull(plan).candidates()) {
-				String key = Long.toString(candidate.proposalId());
-				if (plan.results().has(key)) {
-					var saved = mapper.treeToValue(plan.results().get(key), AutomaticApplyItemResponseDto.class);
-					if ("EXCLUDED".equals(saved.status()) && !policyVersion.equals(plan.version())) {
-						items.add(new AutomaticApplyItemResponseDto(candidate.proposalId(), "HELD", "POLICY_CHANGED"));
-					} else items.add(saved.replayed());
-					continue;
-				}
-				var outcome = applyCandidate(capture, plan, candidate, scope);
-				jdbc.update("""
-					UPDATE response_auto_apply SET results = results || jsonb_build_object(CAST(? AS text), CAST(? AS jsonb)),
-					updated_at = now() WHERE capture_id = ?
-					""", key, mapper.writeValueAsString(outcome), captureId);
-				items.add(outcome);
-			}
-			return AutomaticApplyResponseDto.from(captureId, null, items);
+			return applyPlan(capture, plan, scope);
 		}
 	}
 
-	private AutomaticApplyItemResponseDto applyCandidate(CaptureResponseDto capture, PlanResponseDto plan,
-			AutomaticCandidate candidate, StoreObservationBarrier.ApprovalScope scope) {
+	public Optional<AutomaticApplyResponseDto> enqueue(String captureId, AutomaticApplyOutbox outbox) {
+		long storeId = queries.findCapture(captureId).request().storeId();
+		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(storeId)) {
+			Optional<AutomaticApplyOutbox.Entry> existing = outbox.find(captureId);
+			if (existing.isPresent()) return existing.map(AutomaticApplyOutbox.Entry::result);
+			CaptureResponseDto capture = queries.findCapture(captureId);
+			PlanResponseDto plan;
+			try {
+				plan = loadPlan(capture);
+			} catch (AutomaticApplyException.Hold held) {
+				return Optional.of(AutomaticApplyResponseDto.from(captureId, held.getMessage(), List.of()));
+			}
+			List<Long> approved = new ArrayList<>();
+			List<AutomaticApplyItemResponseDto> settled = new ArrayList<>();
+			for (AutomaticCandidate candidate : plan.candidates()) {
+				AutomaticApplyItemResponseDto outcome = savedOutcome(plan, candidate)
+					.orElseGet(() -> decide(capture, plan, candidate, scope, true));
+				if ("APPROVED_FOR_DISPATCH".equals(outcome.status())) approved.add(candidate.proposalId());
+				else settled.add(outcome);
+			}
+			AutomaticApplyResponseDto result = approved.isEmpty() ? AutomaticApplyResponseDto.from(captureId, null, settled) : null;
+			transaction.executeWithoutResult(status -> {
+				scope.assertHeld();
+				settled.stream().filter(outcome -> !plan.results().has(Long.toString(outcome.proposalId())))
+					.forEach(outcome -> saveOutcome(captureId, outcome));
+				outbox.save(captureId, storeId, approved, result);
+			});
+			return Optional.ofNullable(result);
+		}
+	}
+
+	public boolean consume(AutomaticApplyOutbox.Event event, AutomaticApplyOutbox outbox) {
+		AutomaticApplyOutbox.Entry found = requireEvent(event, outbox);
+		if (found.result() != null) return false;
+		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(event.storeId())) {
+			AutomaticApplyOutbox.Entry entry = requireEvent(event, outbox);
+			if (entry.result() != null) return false;
+			CaptureResponseDto capture = queries.findCapture(event.captureId());
+			if (capture.request().storeId() != event.storeId()) throw new IllegalStateException("Outbox store mismatch");
+			PlanResponseDto plan = queries.findPlan(event.captureId()).orElseThrow();
+			requireApprovedCandidates(plan, entry.approved());
+			AutomaticApplyResponseDto result = applyPlan(capture, plan, scope);
+			scope.assertHeld();
+			outbox.complete(event, result);
+			return true;
+		}
+	}
+
+	private AutomaticApplyOutbox.Entry requireEvent(AutomaticApplyOutbox.Event event, AutomaticApplyOutbox outbox) {
+		return outbox.find(event.captureId()).filter(entry -> entry.event().equals(event) && !entry.approved().isEmpty())
+			.orElseThrow(() -> new IllegalArgumentException("Event does not match durable approval"));
+	}
+
+	private void requireApprovedCandidates(PlanResponseDto plan, Set<Long> approved) {
+		for (AutomaticCandidate candidate : plan.candidates()) {
+			if (!plan.results().has(Long.toString(candidate.proposalId())) && !approved.contains(candidate.proposalId()))
+				throw new IllegalStateException("Candidate lacks durable Kafka approval: " + candidate.proposalId());
+		}
+	}
+
+	private PlanResponseDto loadPlan(CaptureResponseDto capture) {
+		return queries.findPlan(capture.request().observationId()).orElseGet(() -> {
+			verifyCapture(capture);
+			return Objects.requireNonNull(transaction.execute(status -> prepare(capture)));
+		});
+	}
+
+	private AutomaticApplyResponseDto applyPlan(CaptureResponseDto capture, PlanResponseDto plan,
+			StoreObservationBarrier.ApprovalScope scope) {
+		String captureId = capture.request().observationId();
+		List<AutomaticApplyItemResponseDto> items = new ArrayList<>();
+		for (AutomaticCandidate candidate : plan.candidates()) {
+			items.add(savedOutcome(plan, candidate).orElseGet(() -> {
+				var outcome = decide(capture, plan, candidate, scope, false);
+				saveOutcome(captureId, outcome);
+				return outcome;
+			}));
+		}
+		return AutomaticApplyResponseDto.from(captureId, null, items);
+	}
+
+	private Optional<AutomaticApplyItemResponseDto> savedOutcome(PlanResponseDto plan, AutomaticCandidate candidate) {
+		var value = plan.results().get(Long.toString(candidate.proposalId()));
+		if (value == null) return Optional.empty();
+		var saved = mapper.treeToValue(value, AutomaticApplyItemResponseDto.class);
+		if ("EXCLUDED".equals(saved.status()) && !policyVersion.equals(plan.version()))
+			return Optional.of(new AutomaticApplyItemResponseDto(candidate.proposalId(), "HELD", "POLICY_CHANGED"));
+		return Optional.of(saved.replayed());
+	}
+
+	private void saveOutcome(String captureId, AutomaticApplyItemResponseDto outcome) {
+		jdbc.update("""
+			UPDATE response_auto_apply SET results = results || jsonb_build_object(CAST(? AS text), CAST(? AS jsonb)),
+			updated_at = now() WHERE capture_id = ?
+			""", Long.toString(outcome.proposalId()), mapper.writeValueAsString(outcome), captureId);
+	}
+
+	private AutomaticApplyItemResponseDto decide(CaptureResponseDto capture, PlanResponseDto plan,
+			AutomaticCandidate candidate, StoreObservationBarrier.ApprovalScope scope, boolean dispatchOnly) {
 		try {
 			if (!policyVersion.equals(plan.version())) throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.POLICY_CHANGED);
 			verifyCapture(capture);
@@ -137,15 +216,19 @@ public class AutomaticApplyCommandService {
 			if (excluded.isPresent()) return excluded.get();
 			MenuPriceUpdateSourceQueryService.Verification menuVerification = menuSourceGate.verify(capture, candidate,
 				queries.findSources(capture.request().storeId()));
-			commands.approveAutomatically(candidate.proposalId(), writer.writer(), scope,
-				new ProposalCommandService.AutomaticApproval(capture.request().externalId(), locked -> {
+			var approval = new ProposalCommandService.AutomaticApproval(capture.request().externalId(), locked -> {
 					verifyCapture(capture);
 					Map<String, ProvenanceSource> sources =
 						queries.findSources(capture.request().storeId());
 					MenuPriceUpdateSourceQueryService.Verification rechecked = menuSourceGate.verify(capture, candidate, sources);
 					if (!menuVerification.equals(rechecked)) throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT);
 					policy.verify(locked, candidate, capture.request().storeId(), sources, rechecked.registeredPriceBaseline());
-				}, menuVerification.revision()));
+				}, menuVerification.revision());
+			if (dispatchOnly) {
+				commands.verifyAutomaticDispatch(candidate.proposalId(), writer.writer(), scope, approval);
+				return new AutomaticApplyItemResponseDto(candidate.proposalId(), "APPROVED_FOR_DISPATCH", "VALIDATED");
+			}
+			commands.approveAutomatically(candidate.proposalId(), writer.writer(), scope, approval);
 			return new AutomaticApplyItemResponseDto(candidate.proposalId(), "APPLIED", "VALIDATED");
 		} catch (AutomaticApplyException.Hold | AgentApplyHold held) {
 			return new AutomaticApplyItemResponseDto(candidate.proposalId(), "HELD", held.getMessage());

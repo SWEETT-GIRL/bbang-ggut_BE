@@ -216,8 +216,9 @@ class Source(BaseHTTPRequestHandler):
         pass
 
 
-def start_app(jar, directory, extra_env=None):
-    port = free_port()
+def start_app(jar, directory, extra_env=None, port=None):
+    if port is None:
+        port = free_port()
     log = (directory / 'server.log').open('w')
     proc = subprocess.Popen(java_command(jar, 'sweetgirl.dataops.DataopsApplication') + [
         '--spring.profiles.active=prod', '--spring.config.import=', '--server.address=127.0.0.1',

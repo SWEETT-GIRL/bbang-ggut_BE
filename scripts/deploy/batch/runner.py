@@ -45,6 +45,7 @@ OPTIONAL = {
     'DATAOPS_AUTO_APPLY_ENABLED', 'DATAOPS_AUTO_APPLY_DB_USERNAME', 'DATAOPS_AUTO_APPLY_DB_PASSWORD',
     'ADMIN_API_KEY', 'WAS_SERVER_URL',
     'DATAOPS_IMAGE_SYNC_API_KEY', 'DATAOPS_IMAGE_SYNC_ENABLED',
+    'DATAOPS_KAFKA_ENABLED', 'DATAOPS_KAFKA_BOOTSTRAP_SERVERS', 'DATAOPS_KAFKA_TOPIC', 'DATAOPS_KAFKA_GROUP_ID',
 }
 # dataops 명령은 dataops 스키마 없이는 의미가 없다
 DATAOPS_REQUIRED = {'DATAOPS_DB_URL', 'DATAOPS_DB_USERNAME', 'DATAOPS_DB_PASSWORD', 'DATAOPS_API_KEY'}
@@ -271,6 +272,18 @@ def execution_environment(env, command):
         if automatic not in ('true', 'false'):
             raise ValueError('DATAOPS_AUTO_APPLY_ENABLED must be true or false')
         selected['DATAOPS_AUTO_APPLY_ENABLED'] = automatic
+        kafka_parameters = {'DATAOPS_KAFKA_BOOTSTRAP_SERVERS', 'DATAOPS_KAFKA_TOPIC', 'DATAOPS_KAFKA_GROUP_ID'}
+        kafka = env.get('DATAOPS_KAFKA_ENABLED', 'false') if live_refresh else 'false'
+        if kafka not in ('true', 'false'):
+            raise ValueError('DATAOPS_KAFKA_ENABLED must be true or false')
+        selected['DATAOPS_KAFKA_ENABLED'] = kafka
+        if kafka == 'true':
+            if automatic != 'true':
+                raise ValueError('Kafka dispatch requires automatic apply')
+            required = required | kafka_parameters
+        else:
+            for key in kafka_parameters:
+                selected.pop(key, None)
         images = env.get('DATAOPS_IMAGE_SYNC_ENABLED', 'false') if live_refresh else 'false'
         if images not in ('true', 'false'):
             raise ValueError('DATAOPS_IMAGE_SYNC_ENABLED must be true or false')

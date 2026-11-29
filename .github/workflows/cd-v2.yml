@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - 'infra/redis/**'
       - '.github/workflows/cd-redis-prod.yml'
+      - 'infra/kafka/**'
+      - '.github/workflows/cd-kafka-prod.yml'
       # 배치 전용 변경은 cd-batch 만 배포한다(API 이미지에 들어가지 않는다)
       - 'batch/**'
       - 'dataops/**'
@@ -57,7 +59,14 @@ jobs:
               '.github/workflows/ci-v2.yml'
             ]);
             const redisConfig = path => path.startsWith('infra/redis/') || deploymentFiles.has(path);
+            const kafkaConfig = path => path.startsWith('infra/kafka/') ||
+              path === '.github/workflows/cd-kafka-prod.yml';
+            const batchOrDocs = path => ['batch/', 'dataops/', 'scripts/deploy/batch/', 'docs/', '.claude/']
+              .some(prefix => path.startsWith(prefix)) || path.endsWith('.md') ||
+              ['Dockerfile.batch', 'Dockerfile.batch.dockerignore', '.github/workflows/cd-batch.yml'].includes(path);
+            const kafkaOrIsolated = path => kafkaConfig(path) || redisConfig(path) || batchOrDocs(path);
             let redisOnly = relevant.length > 0;
+            let kafkaOnly = relevant.length > 0;
             for (const pr of relevant) {
               const files = await github.paginate(github.rest.pulls.listFiles, {
                 ...context.repo, pull_number: pr.number
@@ -66,11 +75,14 @@ jobs:
                 file.filename === '.github/workflows/cd-redis-prod.yml');
               redisOnly = redisOnly && touchesRedis && files.length > 0 && files.every(file =>
                 redisConfig(file.filename) && (!file.previous_filename || redisConfig(file.previous_filename)));
+              kafkaOnly = kafkaOnly && files.some(file => kafkaConfig(file.filename)) && files.every(file =>
+                kafkaOrIsolated(file.filename) && (!file.previous_filename || kafkaOrIsolated(file.previous_filename)));
             }
-            core.setOutput('allowed', String(Boolean(merged) && !redisOnly));
+            core.setOutput('allowed', String(Boolean(merged) && !redisOnly && !kafkaOnly));
             core.setOutput('pr_title', merged?.title || '');
             core.setOutput('pr_number', merged?.number || '');
             if (redisOnly) core.notice('Redis-only configuration PR: WAS build and deployment skipped.');
+            if (kafkaOnly) core.notice('Kafka and batch configuration PR: WAS build and deployment skipped.');
             if (!merged) core.warning('Merged develop-v2 PR not found: deployment skipped. This is not branch protection.');
 
   build:

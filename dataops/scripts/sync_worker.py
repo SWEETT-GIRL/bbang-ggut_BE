@@ -180,16 +180,36 @@ def fetch_place(place_id: str) -> FetchResult:
                            failure_excerpt=html[position:position + 65536])
 
 
+def await_auto_apply(server, capture_id, wait_seconds=120):
+    url = f"{server}/api/snapshots/{capture_id}/auto-apply"
+    headers = server_headers()
+    deadline = time.monotonic() + wait_seconds
+    response = requests.post(url, headers=headers, timeout=wait_seconds, allow_redirects=False)
+    while response.status_code == 202:
+        admission = response.json()['data']
+        if admission.get('captureId') != capture_id or admission.get('status') != 'QUEUED':
+            raise ValueError('Automatic apply admission does not match this observation')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise requests.Timeout('Automatic apply is queued; restart will reuse this observation')
+        time.sleep(min(0.5, remaining))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise requests.Timeout('Automatic apply is queued; restart will reuse this observation')
+        response = requests.get(url, headers=headers, timeout=min(10, remaining), allow_redirects=False)
+    response.raise_for_status()
+    if response.status_code != 200:
+        raise ValueError('Unexpected automatic apply result response')
+    return response.json()['data']
+
+
 def submit_retained(server, record, auto_apply=False):
     request = record["request"]
     result = submit_snapshot(server, request["storeId"], request["source"], request["payload"],
                              external_id=request["externalId"], observation_id=request["observationId"],
                              observed_at=request["observedAt"], attempt_seq=request.get("attemptSeq"))
     if auto_apply:
-        response = requests.post(f"{server}/api/snapshots/{request['observationId']}/auto-apply",
-                                 headers=server_headers(), timeout=120)
-        response.raise_for_status()
-        applied = response.json()["data"]
+        applied = await_auto_apply(server, request['observationId'])
         if (applied.get("captureId") != request["observationId"]
                 or any(type(applied.get(key)) is not int or applied[key] < 0
                        for key in ("applied", "alreadyApplied", "held", "failed", "unknown"))):

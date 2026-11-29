@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import sweetgirl.dataops.proposal.code.ProposalErrorCode;
 import sweetgirl.dataops.proposal.entity.ChangeProposal;
+import sweetgirl.dataops.proposal.enums.ProposalStatus;
 import sweetgirl.dataops.proposal.exception.ProposalException;
 import sweetgirl.dataops.proposal.repository.ChangeProposalRepository;
 import sweetgirl.dataops.reconcile.entity.StoreFieldProvenance;
@@ -76,12 +77,27 @@ public class ProposalApplyStateService {
 	/** Recheck policy while the proposal row is locked; review-note updates cannot race this claim. */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public UUID claimAutomatic(Long proposalId, java.util.function.Consumer<ChangeProposal> verify) {
+		verifyAutomatic(proposalId, verify);
+		return claimPending(proposalId);
+	}
+
+	/** Consumer가 운영 반영을 점유하기 전까지 제안의 PENDING 상태를 유지한다. */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void verifyAutomaticDispatch(Long proposalId, java.util.function.Consumer<ChangeProposal> verify) {
+		ChangeProposal proposal = verifyAutomatic(proposalId, verify);
+		if (proposal.getStatus() != ProposalStatus.PENDING)
+			throw new ProposalException(ProposalErrorCode.PROPOSAL_NOT_CLAIMABLE);
+		if (changeProposalRepository.hasUnresolvedTarget(proposalId))
+			throw new ProposalException(ProposalErrorCode.PROPOSAL_TARGET_UNRESOLVED);
+	}
+
+	private ChangeProposal verifyAutomatic(Long proposalId, java.util.function.Consumer<ChangeProposal> verify) {
 		if (manifestApplyGate != null || changeProposalRepository.requiresAgentManifest(proposalId))
 			throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.AGENT_APPROVAL_REQUIRED);
 		ChangeProposal proposal = changeProposalRepository.findForApplyUpdate(proposalId)
 			.orElseThrow(() -> new ProposalException(ProposalErrorCode.PROPOSAL_NOT_FOUND));
 		verify.accept(proposal);
-		return claimPending(proposalId);
+		return proposal;
 	}
 
 	private UUID claimPending(Long proposalId) {

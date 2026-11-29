@@ -109,7 +109,7 @@ def phase(jar,directory,name,server,source,run_id,fault='none',extra_env=None,ch
     batch=metadata()
     state=dict(seconds=seconds,wall_seconds=wall_seconds,returncode=result.returncode,summary=summary,
         fetch_calls=sum('/restaurant/' in e['path'] for e in events),snapshot_posts=sum(e['path']=='/api/snapshots' for e in events),
-        auto_apply_posts=sum(e['path'].endswith('/auto-apply') for e in events),http_calls=len(events),
+        auto_apply_posts=sum(e['method']=='POST' and e['path'].endswith('/auto-apply') for e in events),http_calls=len(events),
         spool_states=dict(Counter(json.loads(p.read_text())['state'] for p in (work/'spool').glob('*.json'))),
         database=baseline.measure_state(),batch=batch,chunk_progress=chunk_progress(batch,run_id))
     baseline.save(directory/(name+'-state.json'),state)

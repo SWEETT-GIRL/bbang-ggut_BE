@@ -279,6 +279,23 @@ esac
 
 class RunnerParametersTest(unittest.TestCase):
 
+    def test_kafka_is_enabled_only_for_refresh_with_automatic_apply(self):
+        env = {key: 'value' for key in runner.DATAOPS_REQUIRED}
+        env.update(DATAOPS_DB_URL='jdbc:postgresql://database/dataops?sslmode=require',
+                   DATAOPS_AUTO_APPLY_DB_USERNAME='writer', DATAOPS_AUTO_APPLY_DB_PASSWORD='test',
+                   DATAOPS_KAFKA_ENABLED='true', DATAOPS_KAFKA_BOOTSTRAP_SERVERS='broker:9092',
+                   DATAOPS_KAFKA_TOPIC='automatic-apply')
+        with self.assertRaisesRegex(ValueError, 'DATAOPS_KAFKA_GROUP_ID'):
+            runner.execution_environment(env, ['dataops-nightly'])
+        env['DATAOPS_KAFKA_GROUP_ID'] = 'apply-worker'
+        self.assertEqual(runner.execution_environment(env, ['dataops-nightly'])['DATAOPS_KAFKA_ENABLED'], 'true')
+        server = runner.execution_environment(env, ['dataops-server'])
+        self.assertEqual(server['DATAOPS_KAFKA_ENABLED'], 'false')
+        self.assertNotIn('DATAOPS_KAFKA_BOOTSTRAP_SERVERS', server)
+        env['DATAOPS_AUTO_APPLY_ENABLED'] = 'false'
+        with self.assertRaisesRegex(ValueError, 'requires automatic apply'):
+            runner.execution_environment(env, ['dataops-nightly'])
+
     def test_image_sync_uses_dedicated_key_without_forwarding_admin_key(self):
         env = {key: 'value' for key in runner.DATAOPS_REQUIRED}
         env.update(DATAOPS_DB_URL='jdbc:postgresql://rds/dataops?sslmode=require',

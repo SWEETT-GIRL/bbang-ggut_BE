@@ -239,11 +239,24 @@ public class ProposalCommandService {
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public ChangeProposalResponse approveAutomatically(Long proposalId, ServingWriter writer,
 			StoreObservationBarrier.ApprovalScope barrier, AutomaticApproval approval) {
+		requireAutomaticAuthority(writer, barrier, approval);
+		return approveGuarded(proposalId, getProposal(proposalId), writer, barrier, null, approval);
+	}
+
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public void verifyAutomaticDispatch(Long proposalId, ServingWriter writer,
+			StoreObservationBarrier.ApprovalScope barrier, AutomaticApproval approval) {
+		requireAutomaticAuthority(writer, barrier, approval);
+		verifyPreconditions(getProposal(proposalId));
+		applyStateService.verifyAutomaticDispatch(proposalId, approval.verify());
+	}
+
+	private void requireAutomaticAuthority(ServingWriter writer, StoreObservationBarrier.ApprovalScope barrier,
+			AutomaticApproval approval) {
 		if (manifestApplyGate != null || writer == null || barrier == null || approval == null
 			|| approval.externalId() == null || approval.externalId().isBlank())
 			throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.AUTOMATIC_SCOPE_REQUIRED);
 		barrier.assertHeld();
-		return approveGuarded(proposalId, getProposal(proposalId), writer, barrier, null, approval);
 	}
 
 	private ChangeProposalResponse approveGuarded(Long proposalId, ChangeProposal candidate,
@@ -253,15 +266,7 @@ public class ProposalCommandService {
 		//    제안은 PENDING 으로 남아야 한다 (근거가 붙으면 그때 승인).
 		//    근거 부족은 점유·apply_log·운영 쓰기 전에 멈춘다.
 		//    통과하면 지역 근거(region_resolution)를 돌려준다 — 승인은 제안 JSON 이 아니라 이 근거의 지역을 쓴다 (P4-4)
-		LocationEvidence evidence = null;
-		if (locationProposalGate.handles(candidate.getTarget())) {
-			evidence = locationProposalGate.verify(candidate.getTarget(), candidate.getStoreId(),
-				parseValue(candidate.getNewValue(), "new_value"), servingReaderProvider.getIfAvailable());
-		}
-
-		if (menuRemovalProposalGate.handles(candidate.getTarget())) {
-			menuRemovalProposalGate.verify(candidate, servingReaderProvider.getIfAvailable());
-		}
+		LocationEvidence evidence = verifyPreconditions(candidate);
 
 		if (barrier != null) barrier.assertHeld();
 
@@ -311,6 +316,18 @@ public class ProposalCommandService {
 		log.info("proposal 승인·반영 — id={}, store={}, target={}, operation={}",
 			proposal.getId(), proposal.getStoreId(), proposal.getTarget(), operationId);
 		return ChangeProposalResponse.from(getProposal(proposalId));
+	}
+
+	private LocationEvidence verifyPreconditions(ChangeProposal candidate) {
+		LocationEvidence evidence = null;
+		if (locationProposalGate.handles(candidate.getTarget())) {
+			evidence = locationProposalGate.verify(candidate.getTarget(), candidate.getStoreId(),
+				parseValue(candidate.getNewValue(), "new_value"), servingReaderProvider.getIfAvailable());
+		}
+		if (menuRemovalProposalGate.handles(candidate.getTarget())) {
+			menuRemovalProposalGate.verify(candidate, servingReaderProvider.getIfAvailable());
+		}
+		return evidence;
 	}
 
 	/**

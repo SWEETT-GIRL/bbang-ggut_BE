@@ -14,7 +14,7 @@ class SyncCaptureTest(unittest.TestCase):
                        observedAt='2026-11-30T00:00:00Z', attemptSeq=1)
         applied = dict(captureId='capture', applied=0, alreadyApplied=0, held=0, failed=0, unknown=0,
                        excluded=0, items=[], observationHold='OBSERVATION_EXPIRED')
-        response = Mock()
+        response = Mock(status_code=200)
         response.json.return_value = {'data': applied}
         with patch.object(worker, 'submit_snapshot', return_value={'captureId': 'capture'}), \
                 patch.object(worker.requests, 'post', return_value=response), \
