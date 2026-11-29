@@ -145,9 +145,11 @@ jobs:
 
           oauth2.front-redirect-uri=bbanggut://permission-location
 
-          # 월간 초안만 자동 생성. 발행·푸시는 어드민 검토 후 승인한다.
+          # 월간 초안 자동 생성. 자동 승인을 켜지 않으면 발행·푸시는 어드민 검토 후 승인한다.
           monthly-report.auto-preparation.enabled=${{ vars.PROD_MONTHLY_REPORT_AUTO_PREPARATION || 'false' }}
           monthly-report.auto-preparation.asset-version=${{ vars.PROD_MONTHLY_REPORT_ASSET_VERSION || '' }}
+          # PROD_MONTHLY_REPORT_AUTO_APPROVAL=true 면 매월 1일 11:00 KST 까지 보류가 없을 때 발행을 승인하고 12:00 에 푸시한다.
+          monthly-report.auto-approval.enabled=${{ vars.PROD_MONTHLY_REPORT_AUTO_APPROVAL || 'false' }}
 
           # 기본으로 켠다. 운영 어드민에 발행된 템플릿이 있어야 노출되고, 발행 전에는 켜져 있어도 숨는다.
           # 긴급 중단은 변수 PROD_TUTORIAL_ENABLED=false 로 두고 CD를 다시 실행한다.
