@@ -265,6 +265,25 @@ class SecretTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             bootstrap.validate_secret(self.secret)
 
+    def test_image_api_requires_its_own_key_when_enabled(self):
+        self.secret['environment']['DATAOPS_IMAGE_SYNC_ENABLED'] = 'true'
+        for key in ('', 'short', self.secret['environment']['ADMIN_API_KEY']):
+            self.secret['environment']['DATAOPS_IMAGE_SYNC_API_KEY'] = key
+            with self.assertRaises(ValueError):
+                bootstrap.validate_secret(self.secret)
+        key = 'local-image-test-' + 'x' * 32
+        self.secret['environment']['DATAOPS_IMAGE_SYNC_API_KEY'] = key
+        env, _, _ = bootstrap.validate_secret(self.secret)
+        self.assertEqual(key, env['DATAOPS_IMAGE_SYNC_API_KEY'])
+
+    def test_optional_s3_credentials_must_be_a_pair(self):
+        self.secret['environment']['AWS_CREDENTIALS_ACCESS_KEY'] = 'local-test-access'
+        with self.assertRaises(ValueError):
+            bootstrap.validate_secret(self.secret)
+        self.secret['environment']['AWS_CREDENTIALS_SECRET_KEY'] = 'local-test-secret'
+        env, _, _ = bootstrap.validate_secret(self.secret)
+        self.assertEqual('local-test-secret', env['AWS_CREDENTIALS_SECRET_KEY'])
+
 
 class ParameterStoreTest(unittest.TestCase):
     def setUp(self):

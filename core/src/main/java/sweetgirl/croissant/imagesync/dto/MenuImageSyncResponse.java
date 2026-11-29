@@ -1,0 +1,7 @@
+package sweetgirl.croissant.imagesync.dto;
+
+import java.util.UUID;
+
+public record MenuImageSyncResponse(UUID requestId, long menuId, String status, String reason,
+		int prepared, int ready, int cleanupPending) {
+}

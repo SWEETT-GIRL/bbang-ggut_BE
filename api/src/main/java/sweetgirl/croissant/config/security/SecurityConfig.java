@@ -111,6 +111,7 @@ public class SecurityConfig {
 				RegexRequestMatcher.regexMatcher(HttpMethod.GET, "^/courses/by-share/[A-Za-z0-9_-]+(\\?.*)?$"))
 			.permitAll()
 			.requestMatchers("/admin/**", "/api/admin/**").permitAll()
+			.requestMatchers("/internal/dataops/menu-images", "/internal/dataops/menu-images/**").permitAll()
 			.requestMatchers(HttpMethod.POST, "/api/admin/members/*/ban").permitAll() // 회원 강퇴 API 임시 허용
 			.anyRequest().authenticated());
 
