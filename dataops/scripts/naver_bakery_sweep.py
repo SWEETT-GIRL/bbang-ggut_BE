@@ -154,6 +154,7 @@ def done_keys(out_path):
 
 
 def main() -> int:
+    from jsonl_checkpoint import recover_tail, append_line
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--env", default=str(ROOT / ".env"))
     ap.add_argument("--out", default=str(DEFAULT_OUT))
@@ -167,6 +168,7 @@ def main() -> int:
     args = ap.parse_args()
 
     out_path = Path(args.out)
+    recover_tail(out_path)
     regions, known = load_cache(args.env, args.refresh_cache)
     if args.max_regions:
         regions = regions[:args.max_regions]
@@ -217,7 +219,7 @@ def main() -> int:
                 items.append({"placeId": pid, "name": p.get("name"), "category": category,
                               "address": p.get("roadAddress") or p.get("address"),
                               "known": pid in known, "categoryPass": category_pass(leaf_of(category))})
-            out.write(json.dumps({"region": region["region"], "query": query, "storesHere": region["stores"],
+            append_line(out, json.dumps({"region": region["region"], "query": query, "storesHere": region["stores"],
                                   "count": len(items), "items": items}, ensure_ascii=False) + "\n")
             out.flush()
             found += len(items)

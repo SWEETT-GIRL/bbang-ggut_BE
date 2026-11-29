@@ -317,11 +317,12 @@ def main() -> int:
     if keep:
         by_ds = collections.Counter(r["dataset"] for r in keep)
         print("   인허가 대장:", " · ".join(f"{k} {n:,}" for k, n in by_ds.most_common()))
-        with io.open(out_candidates, "w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(keep[0]), delimiter="\t")
-            w.writeheader()
-            w.writerows(keep)
-        print(f"→ {out_candidates.name} {len(keep):,}행  ← 등록 파이프라인 입력")
+    with io.open(out_candidates, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=['placeId', 'naverName', 'category', 'address', 'mgmt_no',
+            'licenseName', 'licensed_ymd', 'dataset', 'nameSim', 'licenseAddress', 'matchedBy'], delimiter="\t")
+        w.writeheader()
+        w.writerows(keep)
+    print(f"→ {out_candidates.name} {len(keep):,}행  ← 등록 파이프라인 입력")
 
     if matched:
         with io.open(out_matched, "w", encoding="utf-8", newline="") as f:

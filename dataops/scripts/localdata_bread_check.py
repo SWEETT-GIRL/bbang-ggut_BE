@@ -78,6 +78,7 @@ def collect_text(apollo: dict) -> str:
 
 
 def main() -> int:
+    from jsonl_checkpoint import recover_tail, append_line
     global INPUT, OUTPUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", default=str(INPUT), help="검증 결과 JSONL (기본: matching/new_verify_results.jsonl)")
@@ -85,6 +86,7 @@ def main() -> int:
     ap.add_argument("--max", type=int, default=None, help="이번에 볼 최대 가게 수")
     args = ap.parse_args()
     INPUT, OUTPUT = Path(args.input), Path(args.output)
+    recover_tail(OUTPUT)
     rows = [json.loads(l) for l in io.open(INPUT, encoding="utf-8") if l.strip()]
     targets = [r for r in rows if r["judgment"] == "EXIST" and r.get("candidate")
                and not category_pass(leaf_of(r["candidate"].get("category")))]
@@ -145,7 +147,7 @@ def main() -> int:
                 i0 = max(0, text_match.start() - 25)
                 snippet = text[i0:text_match.end() + 25]
             counts[verdict] += 1
-            output.write(json.dumps({
+            append_line(output, json.dumps({
                 "placeId": place_id, "name": r["name"], "naverName": r["candidate"]["name"],
                 "naverCategory": r["candidate"]["category"], "bakeryHint": r["bakeryHint"],
                 "verdict": verdict, "fetchKind": fetched.kind, "menuCount": len(menus),

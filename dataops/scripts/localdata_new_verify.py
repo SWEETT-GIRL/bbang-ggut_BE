@@ -216,6 +216,8 @@ def result_line(cand: dict, verdict: dict, candidate_count: int) -> str:
 def run(only_recent: bool, max_items: int | None, interval: float,
         cooldown_minutes: int, max_cooldowns: int,
         failure_limit: int = CONSECUTIVE_FAILURE_LIMIT, retry: bool = False) -> int:
+    from jsonl_checkpoint import recover_tail, append_line
+    recover_tail(OUTPUT_PATH)
     cands = load_candidates(only_recent)
     if retry:
         retry_set = load_retry_set()
@@ -282,11 +284,11 @@ def run(only_recent: bool, max_items: int | None, interval: float,
             if places:
                 consecutive_failures = 0
                 for _, pending_line in pending_empty:
-                    output.write(pending_line)
+                    append_line(output, pending_line)
                     counts["NOT_FOUND"] += 1
                     written += 1
                 pending_empty.clear()
-                output.write(line)
+                append_line(output, line)
                 counts[verdict["judgment"]] += 1
                 if verdict["bakeryHint"]:
                     hints[verdict["bakeryHint"]] += 1
