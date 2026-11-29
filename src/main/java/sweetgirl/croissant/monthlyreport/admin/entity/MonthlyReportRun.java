@@ -51,6 +51,8 @@ public class MonthlyReportRun {
 	private HoldReason autoApprovalHoldReason;
 	@Column(name = "review_notified_at")
 	private Instant reviewNotifiedAt;
+	@Column(name = "retry_count", nullable = false)
+	private int retryCount;
 
 	public enum State {
 		PREPARING, REVIEW, PUBLISHING, COMPLETE, BLOCKED
@@ -99,9 +101,11 @@ public class MonthlyReportRun {
 		state = State.BLOCKED;
 	}
 
+	/** 실패한 것만 다시 돌린다. 회차가 올라 배치가 새 실행으로 본다. */
 	public void retry(boolean publishing) {
 		errorCode = null;
 		state = publishing ? State.PUBLISHING : State.PREPARING;
+		retryCount++;
 	}
 
 	public boolean isAutoApprovalHeld() {

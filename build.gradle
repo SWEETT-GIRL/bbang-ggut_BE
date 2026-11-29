@@ -51,6 +51,9 @@ dependencies {
     // 스케줄 작업 중복 실행 방지 — blue-green 배포 겹침·다중 인스턴스에서 같은 cron 이 두 번 돌지 않게 (Spring 7 은 ShedLock 7.x)
     implementation 'net.javacrumbs.shedlock:shedlock-spring:7.10.1'
     implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.10.1'
+    // 월간 빵일지 생성·발행·푸시 Job. '-jdbc' 가 붙어야 실행 이력이 DB(BATCH_*)에 남고 재시작이 된다 —
+    // 그냥 starter-batch 는 Boot 4 부터 인메모리 저장소라 이력도 재시작도 없다
+    implementation 'org.springframework.boot:spring-boot-starter-batch-jdbc'
 
     //OAuth
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
@@ -85,6 +88,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     // Boot 4 는 슬라이스 테스트(@DataJpaTest 등)가 별도 스타터다. 랩 PG 스키마 검증(@Tag lab)과 @DataJpaTest 용
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-batch-jdbc-test'
     testRuntimeOnly 'com.h2database:h2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

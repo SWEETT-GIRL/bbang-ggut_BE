@@ -154,6 +154,9 @@ jobs:
           monthly-report.auto-approval.min-review-minutes=${{ vars.STAGING_MONTHLY_REPORT_MIN_REVIEW_MINUTES || '30' }}
           monthly-report.auto-approval.window-days=${{ vars.STAGING_MONTHLY_REPORT_WINDOW_DAYS || '7' }}
           monthly-report.admin.poll-delay-ms=${{ vars.STAGING_MONTHLY_REPORT_POLL_DELAY_MS || '5000' }}
+          # 초안 생성을 Spring Batch Job 으로 돌린다(꺼져 있으면 5초 폴링 워커). 묶음 크기는 한 트랜잭션에 묶는 회원 수다.
+          monthly-report.batch.prepare-enabled=${{ vars.STAGING_MONTHLY_REPORT_BATCH_PREPARE || 'false' }}
+          monthly-report.batch.prepare-chunk-size=${{ vars.STAGING_MONTHLY_REPORT_BATCH_PREPARE_CHUNK || '20' }}
 
           spring.jpa.hibernate.ddl-auto=validate
           spring.jpa.show-sql=false
