@@ -575,6 +575,34 @@ class ReconcileServiceTest {
 	}
 
 	@Test
+	void 재고_표시가_붙은_포장상자는_정규화된_후보와_같은_이름으로_제외한다() {
+		givenStore("빵집", null, List.of());
+
+		reconcileTrusted(1L, 10L,
+			parsedPlace("빵집", null, List.of(naverMenu("선물박스(남은수량2개)", "1000")),
+				List.of(baeminMenu("패키지박스(남은수량3개)", "1000", "구운과자")), null));
+
+		then(proposalCommandService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void 재고_표시가_붙은_디저트는_재고만_제거한_이름으로_후보를_만든다() {
+		givenStore("빵집", null, List.of());
+
+		reconcileTrusted(1L, 10L,
+			parsedPlace("빵집", null, List.of(naverMenu("소금빵(남은수량2개)", "2900")),
+				List.of(baeminMenu("쿠키(남은수량3개)", "3000", "구운과자")), null));
+
+		then(proposalCommandService).should().propose(eq(1L), eq("menu.add.소금빵"), isNull(),
+			eq("{\"name\":\"소금빵\",\"price\":2900,\"description\":null}"),
+			eq(sweetgirl.dataops.reconcile.enums.ProvenanceSource.NAVER), eq(10L), any(), any(), any());
+		then(proposalCommandService).should().propose(eq(1L), eq("menu.add.쿠키"), isNull(),
+			eq("{\"name\":\"쿠키\",\"price\":3000,\"description\":null}"),
+			eq(sweetgirl.dataops.reconcile.enums.ProvenanceSource.BAEMIN), eq(10L), any(), any(), any());
+		then(proposalCommandService).shouldHaveNoMoreInteractions();
+	}
+
+	@Test
 	void 기존_운영_포장상자는_신규_후보_필터_추가만으로_삭제_제안을_만들지_않는다() {
 		givenStore("빵집", null, List.of(new MenuCurrentValues(77L, "패키지 박스(선물박스)", 1000,
 			null, false, null, null)));

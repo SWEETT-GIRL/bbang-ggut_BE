@@ -116,7 +116,7 @@ public class BeverageFilter {
 	private static final java.util.regex.Pattern DESCRIPTION_DRINK_END = java.util.regex.Pattern.compile(
 		"(?:라떼|라테|슈페너|슈패너)(?:입니다|이에요|예요)?[.!。]*$");
 	private static final java.util.regex.Pattern DESCRIPTION_CONTEXT = java.util.regex.Pattern.compile(
-		"아닌|아니|않|없|제외|비교|보다|처럼|같은|함께|같이|곁들|어울|페어링|추천|조합|짝꿍|세트|구성|[+&/]");
+		"아닌|아니|않|없|제외|비교|보다|처럼|같은|함께|같이|곁들|어울|페어링|궁합|잘\\s*맞|추천|조합|짝꿍|세트|구성|[+&/]");
 	private static final List<String> DESCRIPTION_PROTECTED_DESSERTS = List.of(
 		"테린느", "테린", "바스크치즈", "크림브륄레", "크렘브륄레", "크림브룰레", "크렘브룰레", "판나코타", "파나코타");
 
@@ -143,7 +143,8 @@ public class BeverageFilter {
 		if (menuName == null) return Optional.empty();
 		if (PACKAGING_ONLY.matcher(menuName.toLowerCase(Locale.ROOT).strip()).matches()) return Optional.of("PACKAGING_ONLY");
 		if (description == null || description.isBlank()) return Optional.empty();
-		String name = stripParenGroups(menuName.toLowerCase(Locale.ROOT));
+		// 괄호 안의 상품 구성도 설명 추론보다 먼저 보존한다.
+		String name = menuName.toLowerCase(Locale.ROOT);
 		if (lastEndOfAny(name, DESSERT_TYPE) >= 0
 			|| lastEndOfAny(name.replaceAll("\\s+", ""), DESCRIPTION_PROTECTED_DESSERTS) >= 0) return Optional.empty();
 		String explanation = description.strip();
