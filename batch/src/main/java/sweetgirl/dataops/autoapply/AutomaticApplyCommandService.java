@@ -56,12 +56,13 @@ public class AutomaticApplyCommandService {
 	private final AutomaticApplyWriter writer;
 	private final MenuPriceUpdateSourceQueryService menuSourceGate;
 	private final String policyVersion;
+	private final MenuUpdateExclusionCommandService exclusions;
 
 	public AutomaticApplyCommandService(DataSource dataSource, PlatformTransactionManager transactionManager,
 			ObjectMapper mapper, StoreObservationBarrier barrier, ResponseDiagnostics diagnostics, NaverPlaceParser parser,
 			ReconcileService reconcile, AutomaticApplyQueryService queries,
 			AutomaticApplyPolicy policy, ProposalCommandService commands, AutomaticApplyWriter writer,
-			MenuPriceUpdateSourceQueryService menuSourceGate) {
+			MenuPriceUpdateSourceQueryService menuSourceGate, MenuUpdateExclusionCommandService exclusions) {
 		this.jdbc = new JdbcTemplate(dataSource);
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -75,6 +76,7 @@ public class AutomaticApplyCommandService {
 		this.commands = commands;
 		this.writer = writer;
 		this.menuSourceGate = menuSourceGate;
+		this.exclusions = exclusions;
 		this.policyVersion = AutomaticApplyPolicy.VERSION + ":" + ResponseDigests.sha256(
 			diagnostics.runtimeParserDigest() + MenuProductTerms.definition() + ResponseDigests.classes(
 				AutomaticApplyPolicy.class, ReconcileService.class, ProposalCommandService.class,
@@ -82,9 +84,10 @@ public class AutomaticApplyCommandService {
 				MergePolicy.class,
 				BeverageFilter.class,
 				MenuCategoryClassifier.class,
-				MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuCompositionPolicy.class, MenuProductTerms.class,
+				MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuUpdateExclusionCommandService.class,
+				MenuUpdateEvidencePolicy.MenuOccurrence.class, MenuUpdateEvidencePolicy.ExclusionEvidence.class, MenuUpdateEvidencePolicy.MenuEvidence.class, MenuCompositionPolicy.class, MenuProductTerms.class,
 				MenuPriceUpdateSourceQueryService.Verification.class, ProposalCommandService.AutomaticApproval.class,
-				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class));
+				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class, CaptureResponseDto.class));
 	}
 
 	public String currentPolicyVersion() { return policyVersion; }
@@ -107,7 +110,9 @@ public class AutomaticApplyCommandService {
 				String key = Long.toString(candidate.proposalId());
 				if (plan.results().has(key)) {
 					var saved = mapper.treeToValue(plan.results().get(key), AutomaticApplyItemResponseDto.class);
-					items.add(saved.replayed());
+					if ("EXCLUDED".equals(saved.status()) && !policyVersion.equals(plan.version())) {
+						items.add(new AutomaticApplyItemResponseDto(candidate.proposalId(), "HELD", "POLICY_CHANGED"));
+					} else items.add(saved.replayed());
 					continue;
 				}
 				var outcome = applyCandidate(capture, plan, candidate, scope);
@@ -128,6 +133,8 @@ public class AutomaticApplyCommandService {
 			verifyCapture(capture);
 			var proposal = queries.findProposal(candidate.proposalId());
 			if (proposal.status() != ProposalStatus.PENDING) return AutomaticApplyItemResponseDto.from(proposal);
+			java.util.Optional<AutomaticApplyItemResponseDto> excluded = exclusions.exclude(capture, candidate, policyVersion, scope, () -> verifyCapture(capture));
+			if (excluded.isPresent()) return excluded.get();
 			MenuPriceUpdateSourceQueryService.Verification menuVerification = menuSourceGate.verify(capture, candidate,
 				queries.findSources(capture.request().storeId()));
 			commands.approveAutomatically(candidate.proposalId(), writer.writer(), scope,

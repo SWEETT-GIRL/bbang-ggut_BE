@@ -194,6 +194,10 @@ def submit_retained(server, record, auto_apply=False):
                 or any(type(applied.get(key)) is not int or applied[key] < 0
                        for key in ("applied", "alreadyApplied", "held", "failed", "unknown"))):
             raise ValueError("automatic apply receipt does not confirm this observation")
+        excluded = applied.get("excluded", 0)
+        if type(excluded) is not int or excluded < 0 or excluded != sum(
+                item.get("status") == "EXCLUDED" for item in applied.get("items", [])):
+            raise ValueError("automatic apply exclusion totals disagree")
         result = {**result, "automaticApply": applied}
     return result
 
@@ -220,11 +224,11 @@ def run(server: str, limit: int, max_stores: int | None,
     remaining = set(store_ids) if store_ids is not None else None
     if remaining is not None and (not remaining or len(store_ids) > 50 or any(type(x) is not int or x <= 0 for x in remaining)):
         raise ValueError('store IDs must contain 1-50 positive integers')
-    applied_counts = {"auto_apply_" + key: 0 for key in ("applied", "already_applied", "held", "failed", "unknown")}
+    applied_counts = {"auto_apply_" + key: 0 for key in ("applied", "already_applied", "held", "failed", "unknown", "excluded")}
     def account(result):
         applied = result.get("automaticApply", {})
         for key, source in (("already_applied", "alreadyApplied"), ("applied", "applied"),
-                            ("held", "held"), ("failed", "failed"), ("unknown", "unknown")):
+                            ("held", "held"), ("failed", "failed"), ("unknown", "unknown"), ("excluded", "excluded")):
             applied_counts["auto_apply_" + key] += applied.get(source, 0)
         if applied.get('failed', 0) or applied.get('unknown', 0):
             print(f"[worker] 운영 반영 중단 — capture={applied.get('captureId')} "

@@ -24,7 +24,7 @@ class AutomaticApplyControllerTest {
 	@MockitoBean private AutomaticApplyCommandService service;
 
 	@Test void returns_the_existing_response_contract_for_the_exact_capture() throws Exception {
-		when(service.apply("capture-1")).thenReturn(new AutomaticApplyResponseDto("capture-1", 2, 1, 1, 0, 0,
+		when(service.apply("capture-1")).thenReturn(new AutomaticApplyResponseDto("capture-1", 2, 1, 1, 0, 0, 0,
 			"SOURCE_CONFLICT", List.of(new AutomaticApplyItemResponseDto(7, "HELD", "SOURCE_CONFLICT"))));
 		mvc.perform(post("/api/snapshots/capture-1/auto-apply").header("X-Dataops-Key", "test-key"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.data.captureId").value("capture-1"))

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 
@@ -123,6 +124,29 @@ public class BeverageFilter {
 		// 추천 음료·비교·부정·세트 구성은 이 메뉴 자체가 음료라는 근거가 아니다.
 		if (DESCRIPTION_CONTEXT.matcher(explanation).find()) return Optional.empty();
 		return DESCRIPTION_DRINK_END.matcher(explanation).find() ? Optional.of(DESCRIPTION_DRINK_REASON) : Optional.empty();
+	}
+
+	private static final String BEVERAGE_OPTION = "(?:only\\s+)?(?:iced?|hot)|아이스|핫|s|m|l|r|small|medium|large|regular|tall|grande|venti|\\d+(?:\\.\\d+)?\\s*(?:ml|l|oz)";
+	private static final Pattern BEVERAGE_OPTION_GROUP = Pattern.compile(
+		"\\(\\s*(?:" + BEVERAGE_OPTION + ")(?:[\\s/,]+(?:" + BEVERAGE_OPTION + "))*\\s*\\)");
+	private static final Pattern BEVERAGE_OPTION_SUFFIX = Pattern.compile(
+		"(?:\\s+(?:" + BEVERAGE_OPTION + "))+$");
+
+	/** 기존 메뉴의 갱신 제외는 그룹이나 용량만으로 판단하지 않는다. */
+	public Optional<String> clearBeverageReason(String menuName, String description) {
+		if (menuName == null) return Optional.empty();
+		String original = menuName.toLowerCase(Locale.ROOT).strip();
+		// 괄호 속 상품명도 보호하고, 뜻을 모르는 접미어는 음료라고 단정하지 않는다.
+		if (lastEndOfAny(original, DESSERT_TYPE) >= 0
+			|| lastEndOfAny(original.replaceAll("\\s+", ""), DESCRIPTION_PROTECTED_DESSERTS) >= 0) return Optional.empty();
+		String name = BEVERAGE_OPTION_GROUP.matcher(original).replaceAll(" ").strip();
+		if (name.contains("(") || name.contains(")")) return Optional.empty();
+		name = BEVERAGE_OPTION_SUFFIX.matcher(name).replaceFirst("").strip();
+		int drink = lastEndOfAny(name, BEVERAGE_TYPE);
+		if (drink > 0 && drink == name.length() && isExcluded(menuName, null)
+			&& !DESCRIPTION_CONTEXT.matcher(name).find()) return Optional.of("BEVERAGE_NAME");
+		return newMenuExclusionReason(menuName, null, description)
+			.filter(DESCRIPTION_DRINK_REASON::equals);
 	}
 
 	public boolean isExcluded(String menuName, String groupName) {

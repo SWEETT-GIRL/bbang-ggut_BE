@@ -152,7 +152,10 @@ public class RefreshRecoveryCommandService {
                 || "APPLIED".equals(saved.path("status").asString()) && "ALREADY_APPLIED".equals(observed.path("status").asString())
                     && "REPLAY".equals(observed.path("reason").asString())),
                 "Saved apply result disagrees with receipt");
-            if ("APPROVED".equals(state)) {
+            String reportedStatus = observed.path("status").asString();
+            if ("EXCLUDED".equals(state) || "EXCLUDED".equals(reportedStatus)) {
+                require("EXCLUDED".equals(state) && "EXCLUDED".equals(reportedStatus), "Excluded proposal/result mismatch");
+            } else if ("APPROVED".equals(state)) {
                 if ("APPLIED".equals(observed.path("status").asString())) applied++; else already++;
             } else {
                 require("PENDING".equals(state) && "HELD".equals(observed.path("status").asString())

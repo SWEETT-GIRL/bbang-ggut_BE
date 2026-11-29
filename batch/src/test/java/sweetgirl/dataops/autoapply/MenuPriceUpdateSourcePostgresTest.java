@@ -80,7 +80,8 @@ class MenuPriceUpdateSourcePostgresTest {
 	private AutomaticApplyQueryService.CaptureResponseDto capture(JsonNode payload) {
 		return new AutomaticApplyQueryService.CaptureResponseDto(new SnapshotSubmitRequest(1001L, SyncSource.NAVER,
 			payload, null, UUID.randomUUID().toString(), fixture.path("externalId").asString(), OffsetDateTime.now(), 1L),
-			true, "PARTIAL", mapper.readTree("{\"assessment\":\"PARTIAL\"}"));
+			true, "PARTIAL", mapper.readTree("{\"assessment\":\"PARTIAL\"}"),
+            sweetgirl.dataops.snapshot.service.ResponseDigests.sha256(sweetgirl.dataops.snapshot.service.ResponseDigests.canonical(payload, mapper)));
 	}
 
 	private AutomaticCandidate candidate(String key) {

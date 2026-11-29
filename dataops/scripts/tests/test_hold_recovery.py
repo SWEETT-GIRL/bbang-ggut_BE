@@ -34,6 +34,19 @@ class HoldRecoveryTest(unittest.TestCase):
         self.spool.acknowledge(record, self.receipt(capture, reasons, observation, **counts))
         return self.spool.read(self.spool.path(capture))
 
+    def test_clear_policy_exclusions_complete_fallback_without_recovery_or_hold_counts(self):
+        items = [{"proposalId": 7, "status": "EXCLUDED", "reason": "BEVERAGE_MENU_EXCLUDED"},
+                 {"proposalId": 8, "status": "EXCLUDED", "reason": "MIXED_MENU_SET_EXCLUDED"}]
+        record = self.source_record(1, naver='NOT_PROVIDED', baemin='AVAILABLE', excluded=2, items=items)
+        self.assertEqual(receipt_reasons(record['receipt']), ['MENU_INCOMPLETE'])
+        self.assertEqual(classify(record['receipt'], receipt_reasons(record['receipt'])), 'FALLBACK_COMPLETED')
+        recovery = HoldRecovery(self.spool, self.now)
+        self.assertEqual(recovery.due(self.now + 86400, True), [])
+        self.assertEqual(recovery.counts()['recovery_pending'], 0)
+        self.assertEqual(recovery.counts()['hold_menu_source_id_conflict'], 0)
+        self.assertEqual(recovery.counts()['hold_mixed_menu_set_review'], 0)
+        self.assertEqual(recovery.counts()['menu_fallback_completed'], 1)
+
     def test_production_18_holds_and_one_observation_are_distinguished(self):
         for store in range(1, 10):
             reasons = ["EXACT_HOURS_LOCK_PERMISSION_REQUIRED"]

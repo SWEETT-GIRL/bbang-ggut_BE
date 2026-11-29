@@ -64,7 +64,7 @@ class AutomaticApplyPostgresTest {
 		admin.execute("CREATE SCHEMA " + schema);
 		source = new DriverManagerDataSource(base + "?currentSchema=" + schema, "postgres", "");
 		jdbc = new JdbcTemplate(source);
-		jdbc.execute("CREATE TABLE response_capture(capture_id varchar(64) primary key, store_id bigint, source text, external_id text, payload text, observed_at timestamptz, received_at timestamptz default now(), attempt_seq bigint, target_verified boolean, status text, processed_response text)");
+		jdbc.execute("CREATE TABLE response_capture(capture_id varchar(64) primary key, store_id bigint, source text, external_id text, payload text, payload_digest varchar(64) DEFAULT repeat('a',64), observed_at timestamptz, received_at timestamptz default now(), attempt_seq bigint, target_verified boolean, status text, processed_response text)");
 		jdbc.execute(Files.readString(Path.of("src/main/resources/db/dataops-migration/V20261127010000__automatic_capture_apply.sql")));
 		jdbc.execute(Files.readString(Path.of("src/main/resources/db/dataops-migration/V20261129060000__menu_price_update_source.sql")));
 		jdbc.execute("CREATE TABLE store(id bigint primary key, naver_place_id text, status text)");
@@ -112,7 +112,7 @@ class AutomaticApplyPostgresTest {
 			new StoreObservationBarrier(source, source), diagnostics, new NaverPlaceParser(), reconcile,
 			queries, new AutomaticApplyPolicy(mapper), commands, writer,
 			new MenuPriceUpdateSourceQueryService(source, beans.getBeanProvider(sweetgirl.dataops.serving.client.ServingReader.class),
-				new MenuUpdateEvidencePolicy(mapper))));
+				new MenuUpdateEvidencePolicy(mapper)), mock(MenuUpdateExclusionCommandService.class)));
 	}
 
 	@SuppressWarnings("unchecked")

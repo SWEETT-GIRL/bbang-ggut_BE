@@ -193,7 +193,7 @@ public final class RefreshWorkRepository implements AutoCloseable {
     public Map<String, Object> metrics(UUID runId) {
         Map<String, Object> metrics = new HashMap<>();
         for (String key : List.of("attempted","changed","unchanged","partial","held","failed",
-                "auto_apply_applied","auto_apply_already_applied","auto_apply_held","auto_apply_failed","auto_apply_unknown")) metrics.put(key,0L);
+                "auto_apply_applied","auto_apply_already_applied","auto_apply_held","auto_apply_failed","auto_apply_unknown","auto_apply_excluded")) metrics.put(key,0L);
         for (Map<String, Object> row : jdbc.queryForList("SELECT outcome,receipt::text FROM refresh_run_item WHERE run_id=? AND receipt IS NOT NULL",runId)) {
             JsonNode receipt = CyclePlan.JSON.readTree((String)row.get("receipt"));
             String outcome = (String)row.get("outcome");
@@ -201,7 +201,7 @@ public final class RefreshWorkRepository implements AutoCloseable {
                 : outcome.equals("READY") && receipt.path("changed").asBoolean() ? "changed" : "unchanged";
             metrics.put("attempted",(Long)metrics.get("attempted")+1);
             metrics.put(key,(Long)metrics.get(key)+1);
-            for (Map.Entry<String, String> entry : Map.of("applied","applied","already_applied","alreadyApplied","held","held","failed","failed","unknown","unknown").entrySet()) {
+            for (Map.Entry<String, String> entry : Map.of("applied","applied","already_applied","alreadyApplied","held","held","failed","failed","unknown","unknown","excluded","excluded").entrySet()) {
                 String name="auto_apply_"+entry.getKey();
                 metrics.put(name,(Long)metrics.get(name)+receipt.path("automaticApply").path(entry.getValue()).asLong());
             }
