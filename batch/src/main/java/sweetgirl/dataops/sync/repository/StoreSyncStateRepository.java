@@ -20,6 +20,10 @@ import jakarta.persistence.LockModeType;
 
 public interface StoreSyncStateRepository extends JpaRepository<StoreSyncState, Long> {
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT s FROM StoreSyncState s WHERE s.id = :id")
+	Optional<StoreSyncState> findForStateChange(@Param("id") Long id);
+
 	/**
 	 * 원자적 due 클레임 (v3 P2-1) — 한 문장으로 고르고 스탬프한다. {@code FOR UPDATE SKIP LOCKED} 로
 	 * 다른 배부가 이미 잡은 행을 건너뛰므로 워커 둘이 같은 가게를 받지 않는다.
@@ -33,9 +37,11 @@ public interface StoreSyncStateRepository extends JpaRepository<StoreSyncState, 
 		+ "SET last_attempt_at = :now, claimed_at = :now, claim_token = :token, attempt_seq = target.attempt_seq + 1 "
 		+ "FROM (SELECT id FROM store_sync_state "
 		+ "      WHERE state = :#{#state.name()} AND next_due_at <= :now "
+		+ "        AND refresh_run_id IS NULL "
 		+ "        AND (last_attempt_at IS NULL OR last_attempt_at < :leaseExpiry) "
+		+ "        AND NOT EXISTS (SELECT 1 FROM refresh_run_item r WHERE r.sync_state_id=store_sync_state.id AND r.outcome='PENDING') "
 		+ "      ORDER BY next_due_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED) picked "
-		+ "WHERE target.id = picked.id", nativeQuery = true)
+		+ "WHERE target.id = picked.id AND target.refresh_run_id IS NULL", nativeQuery = true)
 	int claimDue(@Param("state") SyncStateStatus state, @Param("now") LocalDateTime now,
 			@Param("leaseExpiry") LocalDateTime leaseExpiry, @Param("limit") int limit,
 			@Param("token") java.util.UUID token);
@@ -46,9 +52,11 @@ public interface StoreSyncStateRepository extends JpaRepository<StoreSyncState, 
 		+ "SET last_attempt_at = :now, claimed_at = :now, claim_token = :token, attempt_seq = target.attempt_seq + 1 "
 		+ "FROM (SELECT id FROM store_sync_state "
 		+ "      WHERE state = 'ACTIVE' AND source = 'NAVER' AND store_id IN (:storeIds) AND next_due_at <= :now "
+		+ "        AND refresh_run_id IS NULL "
 		+ "        AND (last_attempt_at IS NULL OR last_attempt_at < :leaseExpiry) "
+		+ "        AND NOT EXISTS (SELECT 1 FROM refresh_run_item r WHERE r.sync_state_id=store_sync_state.id AND r.outcome='PENDING') "
 		+ "      ORDER BY next_due_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED) picked "
-		+ "WHERE target.id = picked.id", nativeQuery = true)
+		+ "WHERE target.id = picked.id AND target.refresh_run_id IS NULL", nativeQuery = true)
 	int claimSelectedDue(@Param("storeIds") List<Long> storeIds, @Param("now") LocalDateTime now,
 			@Param("leaseExpiry") LocalDateTime leaseExpiry, @Param("limit") int limit,
 			@Param("token") java.util.UUID token);

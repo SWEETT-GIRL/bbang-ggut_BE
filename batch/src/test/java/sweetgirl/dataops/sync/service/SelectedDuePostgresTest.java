@@ -25,6 +25,8 @@ class SelectedDuePostgresTest {
 		try {
 			var now = LocalDateTime.of(2026, 11, 28, 17, 0);
 			jdbc.execute("CREATE TABLE store_sync_state(id bigint primary key,store_id bigint,source text,state text,next_due_at timestamp,last_attempt_at timestamp,claimed_at timestamp,claim_token uuid,attempt_seq bigint default 0)");
+			jdbc.execute("CREATE TABLE refresh_run_item(sync_state_id bigint,outcome text)");
+			jdbc.execute("ALTER TABLE store_sync_state ADD COLUMN refresh_run_id uuid");
 			jdbc.update("INSERT INTO store_sync_state(id,store_id,source,state,next_due_at) SELECT n,n,'NAVER','ACTIVE',CAST(? AS timestamp) FROM generate_series(1,7) n", now.minusDays(1));
 			jdbc.update("UPDATE store_sync_state SET last_attempt_at=? WHERE id=3", now);
 			jdbc.execute("UPDATE store_sync_state SET state='PARKED' WHERE id=4");

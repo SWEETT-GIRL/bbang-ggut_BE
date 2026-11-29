@@ -119,9 +119,10 @@ def bounded_status(recovery, now):
 
 
 class HoldRecovery:
-    def __init__(self, spool, now):
+    def __init__(self, spool, now, *, scan=True):
         self.spool = spool
         self.latest = {}
+        if not scan: return  # A coordinator-provided parent context avoids rescanning shared raw data per item.
         # Read one immutable capture at a time; do not retain payloads for all stores.
         for path in spool.root.glob("*.json"):
             record = spool.read(path)

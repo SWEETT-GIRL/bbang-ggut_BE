@@ -1,0 +1,750 @@
+{
+  "version": "synthetic-refresh-v01-1",
+  "description": "20 synthetic stores: 16 ready, 2 null menus, 2 unsupported menu prices; no real business or member data",
+  "stores": [
+    {
+      "store_id": 9000001,
+      "place_id": "9900001",
+      "kind": "ready",
+      "name": "실험빵집01",
+      "initial_phone": "02-0000-0001",
+      "expected_phone": "02-0001-0001",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900001": {
+          "id": "9900001",
+          "name": "실험빵집01",
+          "phone": "02-0001-0001"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900001\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000002,
+      "place_id": "9900002",
+      "kind": "ready",
+      "name": "실험빵집02",
+      "initial_phone": "02-0000-0002",
+      "expected_phone": "02-0001-0002",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900002": {
+          "id": "9900002",
+          "name": "실험빵집02",
+          "phone": "02-0001-0002"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900002\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000003,
+      "place_id": "9900003",
+      "kind": "ready",
+      "name": "실험빵집03",
+      "initial_phone": "02-0000-0003",
+      "expected_phone": "02-0001-0003",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900003": {
+          "id": "9900003",
+          "name": "실험빵집03",
+          "phone": "02-0001-0003"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900003\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000004,
+      "place_id": "9900004",
+      "kind": "ready",
+      "name": "실험빵집04",
+      "initial_phone": "02-0000-0004",
+      "expected_phone": "02-0001-0004",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900004": {
+          "id": "9900004",
+          "name": "실험빵집04",
+          "phone": "02-0001-0004"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900004\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000005,
+      "place_id": "9900005",
+      "kind": "ready",
+      "name": "실험빵집05",
+      "initial_phone": "02-0000-0005",
+      "expected_phone": "02-0001-0005",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900005": {
+          "id": "9900005",
+          "name": "실험빵집05",
+          "phone": "02-0001-0005"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900005\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000006,
+      "place_id": "9900006",
+      "kind": "ready",
+      "name": "실험빵집06",
+      "initial_phone": "02-0000-0006",
+      "expected_phone": "02-0001-0006",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900006": {
+          "id": "9900006",
+          "name": "실험빵집06",
+          "phone": "02-0001-0006"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900006\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000007,
+      "place_id": "9900007",
+      "kind": "ready",
+      "name": "실험빵집07",
+      "initial_phone": "02-0000-0007",
+      "expected_phone": "02-0001-0007",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900007": {
+          "id": "9900007",
+          "name": "실험빵집07",
+          "phone": "02-0001-0007"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900007\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000008,
+      "place_id": "9900008",
+      "kind": "ready",
+      "name": "실험빵집08",
+      "initial_phone": "02-0000-0008",
+      "expected_phone": "02-0001-0008",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900008": {
+          "id": "9900008",
+          "name": "실험빵집08",
+          "phone": "02-0001-0008"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900008\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000009,
+      "place_id": "9900009",
+      "kind": "ready",
+      "name": "실험빵집09",
+      "initial_phone": "02-0000-0009",
+      "expected_phone": "02-0001-0009",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900009": {
+          "id": "9900009",
+          "name": "실험빵집09",
+          "phone": "02-0001-0009"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900009\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000010,
+      "place_id": "9900010",
+      "kind": "ready",
+      "name": "실험빵집10",
+      "initial_phone": "02-0000-0010",
+      "expected_phone": "02-0001-0010",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900010": {
+          "id": "9900010",
+          "name": "실험빵집10",
+          "phone": "02-0001-0010"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900010\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000011,
+      "place_id": "9900011",
+      "kind": "ready",
+      "name": "실험빵집11",
+      "initial_phone": "02-0000-0011",
+      "expected_phone": "02-0001-0011",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900011": {
+          "id": "9900011",
+          "name": "실험빵집11",
+          "phone": "02-0001-0011"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900011\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000012,
+      "place_id": "9900012",
+      "kind": "ready",
+      "name": "실험빵집12",
+      "initial_phone": "02-0000-0012",
+      "expected_phone": "02-0001-0012",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900012": {
+          "id": "9900012",
+          "name": "실험빵집12",
+          "phone": "02-0001-0012"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900012\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000013,
+      "place_id": "9900013",
+      "kind": "ready",
+      "name": "실험빵집13",
+      "initial_phone": "02-0000-0013",
+      "expected_phone": "02-0001-0013",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900013": {
+          "id": "9900013",
+          "name": "실험빵집13",
+          "phone": "02-0001-0013"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900013\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000014,
+      "place_id": "9900014",
+      "kind": "ready",
+      "name": "실험빵집14",
+      "initial_phone": "02-0000-0014",
+      "expected_phone": "02-0001-0014",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900014": {
+          "id": "9900014",
+          "name": "실험빵집14",
+          "phone": "02-0001-0014"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900014\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000015,
+      "place_id": "9900015",
+      "kind": "ready",
+      "name": "실험빵집15",
+      "initial_phone": "02-0000-0015",
+      "expected_phone": "02-0001-0015",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900015": {
+          "id": "9900015",
+          "name": "실험빵집15",
+          "phone": "02-0001-0015"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900015\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000016,
+      "place_id": "9900016",
+      "kind": "ready",
+      "name": "실험빵집16",
+      "initial_phone": "02-0000-0016",
+      "expected_phone": "02-0001-0016",
+      "expected_menu_name": "소금빵",
+      "expected_menu_price": 3000,
+      "payload": {
+        "PlaceDetailBase:9900016": {
+          "id": "9900016",
+          "name": "실험빵집16",
+          "phone": "02-0001-0016"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900016\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": {
+            "displayText": "3,000원"
+          },
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000017,
+      "place_id": "9900017",
+      "kind": "not_provided",
+      "name": "실험빵집17",
+      "initial_phone": "02-0000-0017",
+      "expected_phone": "02-0001-0017",
+      "expected_menu_name": "식빵",
+      "expected_menu_price": 2000,
+      "payload": {
+        "PlaceDetailBase:9900017": {
+          "id": "9900017",
+          "name": "실험빵집17",
+          "phone": "02-0001-0017"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900017\"}})": {
+            "placeMenus": null,
+            "newBusinessHours": null
+          }
+        }
+      }
+    },
+    {
+      "store_id": 9000018,
+      "place_id": "9900018",
+      "kind": "not_provided",
+      "name": "실험빵집18",
+      "initial_phone": "02-0000-0018",
+      "expected_phone": "02-0001-0018",
+      "expected_menu_name": "식빵",
+      "expected_menu_price": 2000,
+      "payload": {
+        "PlaceDetailBase:9900018": {
+          "id": "9900018",
+          "name": "실험빵집18",
+          "phone": "02-0001-0018"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900018\"}})": {
+            "placeMenus": null,
+            "newBusinessHours": null
+          }
+        }
+      }
+    },
+    {
+      "store_id": 9000019,
+      "place_id": "9900019",
+      "kind": "structure_changed",
+      "name": "실험빵집19",
+      "initial_phone": "02-0000-0019",
+      "expected_phone": "02-0000-0019",
+      "expected_menu_name": "식빵",
+      "expected_menu_price": 2000,
+      "payload": {
+        "PlaceDetailBase:9900019": {
+          "id": "9900019",
+          "name": "실험빵집19",
+          "phone": "02-0001-0019"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900019\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": "3000",
+          "images": []
+        }
+      }
+    },
+    {
+      "store_id": 9000020,
+      "place_id": "9900020",
+      "kind": "structure_changed",
+      "name": "실험빵집20",
+      "initial_phone": "02-0000-0020",
+      "expected_phone": "02-0000-0020",
+      "expected_menu_name": "식빵",
+      "expected_menu_price": 2000,
+      "payload": {
+        "PlaceDetailBase:9900020": {
+          "id": "9900020",
+          "name": "실험빵집20",
+          "phone": "02-0001-0020"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"9900020\"}})": {
+            "placeMenus": {
+              "items": [
+                {
+                  "__ref": "PlaceMenuItem:bread"
+                }
+              ],
+              "menuCount": 1
+            },
+            "newBusinessHours": null
+          }
+        },
+        "PlaceMenuItem:bread": {
+          "id": "bread",
+          "__typename": "PlaceMenuItem",
+          "name": "소금빵",
+          "price": "3000",
+          "images": []
+        }
+      }
+    }
+  ]
+}

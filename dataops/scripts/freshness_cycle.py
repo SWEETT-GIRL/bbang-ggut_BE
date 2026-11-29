@@ -14,7 +14,7 @@ from batch_execution import AlreadyRunning, CURRENT_RUN, WorkflowRun, atomic_jso
 from cloud_public_pull import DATASETS, file_hash
 from cloud_runtime import cycle_id
 from cloud_seed import FACTS, validate
-from cloud_baseline import bootstrap
+from spring_cycle import baseline as bootstrap, execute as execute_batch, refresh as execute_refresh
 from dataops_server import server_headers
 from sync_worker import safe_server
 import weekly_refresh
@@ -55,6 +55,19 @@ def start_cycle(state_dir, tracks, name, reason):
     """운영자가 새 회차를 선택한다. 이전 산출물은 삭제하지 않고 전환 이유를 남긴다."""
     if not name or not reason or not reason.strip(): raise ValueError('cycle ID and reason required')
     name = cycle_id(name)
+    if 'refresh' in tracks and list((state_dir / 'refresh').glob('*/spring-refresh')):
+        # A calendar pointer is not cancellation of a durable worklist reservation.
+        import local_db
+        prefix = str((state_dir / 'refresh').resolve()) + os.sep
+        connection = local_db.connect()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("""SELECT count(*) FROM refresh_run r JOIN refresh_run_item i USING(run_id)
+                    WHERE left(r.work_dir,length(%s))=%s AND i.outcome='PENDING'""", (prefix,prefix))
+                if cursor.fetchone()[0]:
+                    raise ValueError('unfinished Spring Batch refresh exists; resume its original cycle before start-cycle')
+        finally:
+            connection.close()
     for track in tracks:
         parent = state_dir / track
         if (parent / name).exists(): raise ValueError('new cycle ID required')
@@ -202,56 +215,37 @@ def execute_track(track, root, seed, manifest, args, lock_fd):
              'refresh_max_items': args.max_items if track == 'refresh' else None,
              'image': os.environ.get('DATAOPS_IMAGE_REF', 'local'), 'serving_database': 'soboro'}
     if track == 'refresh':
+        scope.pop('image')  # A fixed DB worklist must remain restartable after an image replacement.
         if getattr(args, 'store_ids', None):
             scope['store_ids'] = sorted(set(args.store_ids))
         root.mkdir(parents=True, exist_ok=True)
-        if (root / 'scope.json').exists() and json.loads((root / 'scope.json').read_text()) != scope:
-            raise ValueError('cycle scope changed; use a new cycle ID')
+        if (root / 'scope.json').exists():
+            previous = json.loads((root / 'scope.json').read_text())
+            previous.pop('image', None)
+            if previous != scope: raise ValueError('cycle scope changed; use a new cycle ID')
         atomic_json(root / 'scope.json', scope)
         matching = root / 'matching'
     else:
         matching = prepare(root, seed, manifest, scope)
     stages = plan(track, root, seed, args)
-    path = root / 'checkpoint.json'
-    state = json.loads(path.read_text()) if path.exists() else None
-    if state and all(state['stages'].get(node['name'], {}).get('exit_code') == 0 for node in stages):
-        for saved in state['stages'].values(): verify_completed(root, saved)
-        print(f'{track}: cycle already completed; last success time is retained', flush=True)
-        parent = CURRENT_RUN.get()
-        if parent:
-            parent.record.setdefault('skipped_tracks', []).append(track)
-            parent.persist()
-        return 0
     env = {**os.environ, 'DATAOPS_MATCHING_DIR': str(matching),
            'DATAOPS_RAW_DIR': str((seed / 'matching/localdata_raw') if track == 'discovery' else matching / 'localdata_raw')}
     execution = WorkflowRun(weekly_refresh.LOG_DIR, 'freshness-' + track)
     execution.lock_fd = lock_fd
+    parent = CURRENT_RUN.get()
     with execution:
         execution.record['cycle_id'] = root.name
         execution.persist()
-        def invoke(node):
-            if track != 'refresh':
-                return weekly_refresh.run_script(node['script'], *node['arguments'], env=env)[0]
-            # A fresh path distinguishes this attempt from a prior cycle artifact,
-            # including failures before sync_worker can write its summary.
-            current = root / 'attempts' / execution.record['run_id'] / 'refresh-summary.json'
-            arguments = list(node['arguments'])
-            arguments[arguments.index('--summary') + 1] = current
-            try:
-                code = weekly_refresh.run_script(node['script'], *arguments, env=env)[0]
-            finally:
-                if current.exists():
-                    execution.record['items_current'] = json.loads(current.read_text())
-                    atomic_json(root / 'refresh-summary.json', execution.record['items_current'])
-            if code == 0 and not current.exists():
-                raise ValueError('refresh did not write this attempt summary')
-            return code
         try:
-            code = execute_graph(root, stages, invoke, state)
+            code = (execute_refresh(root, args, env) if track == 'refresh'
+                    else execute_batch(track, root, scope, stages, env))
         finally:
             execution.record['items'] = item_metrics(root)
             execution.persist()
         execution.finish(code)
+        if parent and execution.record.get('reused_completed_execution'):
+            parent.record.setdefault('skipped_tracks', []).append(track)
+            parent.persist()
     return code
 
 
@@ -324,7 +318,7 @@ def main(argv=None):
             if args.command == 'run' and 'refresh' in args.tracks:
                 run_track('refresh', None)
             if args.command == 'baseline' or set(args.tracks) - {'refresh'}:
-                if not args.seed and not (seed / 'manifest.json').exists():
+                if not args.seed:
                     baseline_run = WorkflowRun(weekly_refresh.LOG_DIR, 'freshness-baseline')
                     baseline_run.lock_fd = lock.lock_fd
                     with baseline_run:

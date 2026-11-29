@@ -87,7 +87,7 @@ public class SyncStateCommandService {
 	}
 
 	private StoreSyncState getSyncState(Long syncStateId) {
-		return storeSyncStateRepository.findById(syncStateId)
+		return storeSyncStateRepository.findForStateChange(syncStateId)
 			.orElseThrow(() -> new SyncStateException(SyncStateErrorCode.SYNC_STATE_NOT_FOUND));
 	}
 }

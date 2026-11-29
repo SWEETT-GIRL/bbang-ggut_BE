@@ -98,3 +98,14 @@ def bootstrap(root, datasets, max_pages, max_seconds, fetch=None, read_stores=No
     atomic_json(root / 'identity-summary.json', counts)
     publish_manifest(root, datasets)
     return 0
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--datasets', nargs='+', required=True)
+    parser.add_argument('--max-pages', type=int, required=True)
+    parser.add_argument('--max-seconds', type=int, required=True)
+    arguments = parser.parse_args()
+    raise SystemExit(bootstrap(arguments.root, arguments.datasets, arguments.max_pages, arguments.max_seconds))

@@ -70,6 +70,10 @@ public class StoreSyncState extends BaseTimeEntity {
 	@Column(name = "claim_token")
 	private java.util.UUID claimToken;
 
+	/** Spring Batch owns this reservation; ordinary JPA updates must never overwrite it. */
+	@Column(name = "refresh_run_id", insertable = false, updatable = false)
+	private java.util.UUID refreshRunId;
+
 	/** attempt 세대 — 배부마다 1씩 오른다. 제출의 세대가 낮으면 늦게 도착한 이전 시도다 */
 	@Column(name = "attempt_seq", nullable = false)
 	private long attemptSeq;
@@ -196,6 +200,7 @@ public class StoreSyncState extends BaseTimeEntity {
 
 	/** fetch 실패 — 지수 백오프(1일→2→4…), 연속 10회면 place_id 무효로 판단해 UNLINKED */
 	public void recordFailure() {
+		requireUnreserved();
 		this.consecutiveFailures++;
 		if (this.consecutiveFailures >= UNLINK_FAILURE_THRESHOLD) {
 			unlink();
@@ -206,6 +211,7 @@ public class StoreSyncState extends BaseTimeEntity {
 	}
 
 	public void park() {
+		requireUnreserved();
 		if (this.state != SyncStateStatus.ACTIVE) {
 			throw new SyncStateException(
 				SyncStateErrorCode.SYNC_STATE_TRANSITION_NOT_ALLOWED,
@@ -227,8 +233,13 @@ public class StoreSyncState extends BaseTimeEntity {
 	}
 
 	public void unlink() {
+		requireUnreserved();
 		this.state = SyncStateStatus.UNLINKED;
 		this.nextDueAt = null;
+	}
+
+	private void requireUnreserved() {
+		if (refreshRunId != null) throw new SyncStateException(SyncStateErrorCode.SYNC_STATE_RESERVED);
 	}
 
 	public void changeTier(SyncTier newTier) {
