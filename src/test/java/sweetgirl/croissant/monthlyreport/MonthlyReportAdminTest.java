@@ -23,6 +23,7 @@ import static sweetgirl.croissant.monthlyreport.MonthlyReportFixtures.PAYLOAD;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -107,6 +108,8 @@ import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportAssetCommand
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportAssetQueryService;
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportAssetStore;
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportAssetUploadService;
+import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportAutoApprovalCommandService;
+import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportAutoPreparationScheduler;
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportOperationsCommandService;
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportOperationsQueryService;
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportPreparation;
@@ -114,6 +117,7 @@ import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportPushCommandS
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportPushWorker;
 import sweetgirl.croissant.monthlyreport.admin.service.MonthlyReportRunWorker;
 import sweetgirl.croissant.monthlyreport.code.MonthlyReportErrorCode;
+import sweetgirl.croissant.monthlyreport.config.MonthlyReportAutoApprovalProperties;
 import sweetgirl.croissant.monthlyreport.entity.MonthlyReportAssetReplacement;
 import sweetgirl.croissant.monthlyreport.entity.MonthlyReportMember;
 import sweetgirl.croissant.monthlyreport.entity.MonthlyReportNotification;
@@ -161,6 +165,8 @@ class MonthlyReportAdminTest {
 	private final NotificationRepository pushNotifications = mock(NotificationRepository.class);
 	private final NotificationDeliveryRepository pushDeliveries = mock(NotificationDeliveryRepository.class);
 	private final PushDispatcher pushDispatcher = mock(PushDispatcher.class);
+	private final MonthlyReportAutoApprovalProperties approvalProperties = new MonthlyReportAutoApprovalProperties();
+	private MonthlyReportAutoApprovalCommandService autoApproval;
 
 	@BeforeAll
 	void setup() throws Exception {
@@ -188,7 +194,8 @@ class MonthlyReportAdminTest {
 			new ClassPathResource("db/migration/V20261005222054__monthly_report_admin.sql"),
 			new ClassPathResource("db/migration/V20261005222055__monthly_report_single_member_run.sql"),
 			new ClassPathResource("db/migration/V20261005222056__monthly_report_operations.sql"),
-			new ClassPathResource("db/migration/V20261006055838__add_monthly_report_push_lease.sql"))
+			new ClassPathResource("db/migration/V20261006055838__add_monthly_report_push_lease.sql"),
+			new ClassPathResource("db/migration/V20261130003531__monthly_report_auto_approval.sql"))
 			.execute(source);
 		jdbc.execute(new ClassPathResource("db/migration/V20261006055839__add_monthly_report_admin_audit.sql")
 			.getContentAsString(StandardCharsets.UTF_8));
@@ -245,8 +252,16 @@ class MonthlyReportAdminTest {
 			MonthlyReportAdminQueryService.class, MonthlyReportOperationsCommandService.class,
 			MonthlyReportRunWorker.class, MonthlyReportOperationsQueryService.class,
 			MonthlyReportAdminPublisher.class, MonthlyReportPublicationService.class);
+		// 실제 시계로 도는 통합 테스트라 날짜와 무관하게 판정 기간 안에 들도록 넓힌다.
+		approvalProperties.setEnabled(true);
+		approvalProperties.setApprovalTime(LocalTime.MIN);
+		approvalProperties.setMinReviewMinutes(0);
+		approvalProperties.setWindowDays(40);
+		context.registerBean(MonthlyReportAutoApprovalProperties.class, () -> approvalProperties);
+		context.register(MonthlyReportAutoApprovalCommandService.class);
 		context.refresh();
 		admin = context.getBean(MonthlyReportAdminCommandService.class);
+		autoApproval = context.getBean(MonthlyReportAutoApprovalCommandService.class);
 		queries = context.getBean(MonthlyReportAdminQueryService.class);
 		worker = context.getBean(MonthlyReportRunWorker.class);
 		runs = context.getBean(MonthlyReportRunRepository.class);
@@ -288,11 +303,40 @@ class MonthlyReportAdminTest {
 	}
 
 	private MonthlyReportGenerationService.Prepared prepared(Long memberId) throws Exception {
+		return prepared(memberId, MONTH);
+	}
+
+	private MonthlyReportGenerationService.Prepared prepared(Long memberId, String month) throws Exception {
 		ObjectNode payload = (ObjectNode)mapper.readTree(PAYLOAD);
 		payload.put("memberId", memberId);
+		payload.put("yearMonth", month);
 		payload.put("coverImageKey", "monthly-reports/assets/v1/covers/cat/12.png");
-		return new MonthlyReportGenerationService.Prepared(codec.read(payload.toString(), memberId, MONTH),
+		return new MonthlyReportGenerationService.Prepared(codec.read(payload.toString(), memberId, month),
 			mapper.createObjectNode().put("fixed", true), Instant.now().minusSeconds(60));
+	}
+
+	/** 자동 승인은 "지금 기준 전월"만 본다 — 실제 전월로 작업을 만들 수 있게 대상·생성 목을 그 달에 맞춘다. */
+	private String usePreviousMonth() {
+		String month = MonthlyReportAutoPreparationScheduler.previousMonth(Instant.now());
+		when(targets.isEligible(anyLong(), eq(month))).thenReturn(true);
+		when(targets.nextPage(eq(month), anyLong(), eq(1))).thenAnswer(call -> {
+			long after = call.getArgument(1);
+			return new SliceImpl<>(after < 123 ? List.of(123L) : after < 456 ? List.of(456L) : List.of(),
+				PageRequest.of(0, 1), after < 123);
+		});
+		when(preparation.prepare(anyLong(), eq(month), anyString()))
+			.thenAnswer(call -> prepared(call.getArgument(0), month));
+		return month;
+	}
+
+	private UUID registerAndPrepare(String month) {
+		admin.registerAutomaticReportRun(month, "v1");
+		UUID id = queries.getReportRuns(month, 0, 20).content().get(0).id();
+		for (int i = 0; i < 3; i++) {
+			worker.processReportRunStep(id);
+		}
+		assertThat(queries.getReportRunProgress(month, id).run().state()).isEqualTo(MonthlyReportRun.State.REVIEW);
+		return id;
 	}
 
 	@AfterAll
@@ -709,6 +753,80 @@ class MonthlyReportAdminTest {
 			.retryFailedReportPush(MONTH, run.id(), 123L))
 			.isInstanceOf(CustomException.class);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM notification", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void autoApprovalPublishesOnlyAfterReviewSummaryAndSchedulesFuturePush() {
+		String month = usePreviousMonth();
+		admin.registerAutomaticReportRun(month, "v1");
+		assertThat(autoApproval.markReviewNotified(Instant.now())).isEmpty();
+		assertThat(autoApproval.approveDueReportRun(Instant.now()).type())
+			.isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.NONE);
+		UUID id = registerAndPrepare(month);
+		// 요약을 알리기 전에는 승인하지 않는다
+		assertThat(autoApproval.approveDueReportRun(Instant.now()).type())
+			.isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.NONE);
+		assertThat(autoApproval.markReviewNotified(Instant.now()).orElseThrow()
+			.count(MonthlyReportDraft.State.PREPARED)).isEqualTo(2);
+		assertThat(autoApproval.markReviewNotified(Instant.now())).isEmpty();
+
+		MonthlyReportAutoApprovalCommandService.Outcome outcome = autoApproval.approveDueReportRun(Instant.now());
+
+		assertThat(outcome.type()).isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.APPROVED);
+		assertThat(outcome.pushAt()).isAfter(Instant.now());
+		MonthlyReportRunResponse approved = queries.getReportRunProgress(month, id).run();
+		assertThat(approved.state()).isEqualTo(MonthlyReportRun.State.PUBLISHING);
+		assertThat(approved.pushAt()).isEqualTo(outcome.pushAt());
+		for (int i = 0; i < 3; i++) {
+			worker.processReportRunStep(id);
+		}
+		assertThat(queries.getReportRunProgress(month, id).run().state()).isEqualTo(MonthlyReportRun.State.COMPLETE);
+		assertThat(pushes.count()).isEqualTo(2);
+		assertThat(pushes.findDue(Instant.now(), PageRequest.of(0, 100))).isEmpty();
+		assertThat(autoApproval.approveDueReportRun(Instant.now()).type())
+			.isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.NONE);
+	}
+
+	@Test
+	void heldRunIsNotAutoApprovedButCanStillBeApprovedByHand() {
+		String month = usePreviousMonth();
+		UUID id = registerAndPrepare(month);
+
+		admin.holdAutoApproval(month, id);
+
+		assertThat(autoApproval.markReviewNotified(Instant.now()).orElseThrow().held()).isTrue();
+		assertThat(autoApproval.approveDueReportRun(Instant.now()).type())
+			.isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.NONE);
+		assertThat(jdbc.queryForObject("SELECT auto_approval_hold_reason FROM monthly_report_run WHERE id = ?",
+			String.class, id)).isEqualTo("ADMIN");
+		assertThat(queries.getReportRunProgress(month, id).run().state()).isEqualTo(MonthlyReportRun.State.REVIEW);
+		assertThat(pushes.count()).isZero();
+		admin.approveReportPublication(month, id, null);
+		assertThat(queries.getReportRunProgress(month, id).run().state())
+			.isEqualTo(MonthlyReportRun.State.PUBLISHING);
+		assertThatThrownBy(() -> admin.holdAutoApproval(month, id)).isInstanceOf(CustomException.class);
+	}
+
+	@Test
+	void failedDraftRefusesAutoApprovalOnceAndPersistsReason() {
+		String month = usePreviousMonth();
+		when(preparation.prepare(123L, month, "v1"))
+			.thenThrow(new CustomException(MonthlyReportErrorCode.ASSET_MISSING));
+		UUID id = registerAndPrepare(month);
+		assertThat(autoApproval.markReviewNotified(Instant.now()).orElseThrow()
+			.count(MonthlyReportDraft.State.FAILED)).isEqualTo(1);
+
+		MonthlyReportAutoApprovalCommandService.Outcome outcome = autoApproval.approveDueReportRun(Instant.now());
+
+		assertThat(outcome.type()).isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.REFUSED);
+		assertThat(outcome.failedDrafts()).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT auto_approval_hold_reason FROM monthly_report_run WHERE id = ?",
+			String.class, id)).isEqualTo("FAILED_DRAFTS");
+		assertThat(autoApproval.approveDueReportRun(Instant.now()).type())
+			.isEqualTo(MonthlyReportAutoApprovalCommandService.Outcome.Type.NONE);
+		assertThat(queries.getReportRunProgress(month, id).run().state()).isEqualTo(MonthlyReportRun.State.REVIEW);
+		assertThat(pushes.count()).isZero();
+		verifyNoInteractions(recorder);
 	}
 
 	@Test
