@@ -147,6 +147,13 @@ jobs:
           monthly-report.auto-preparation.enabled=${{ vars.STAGING_MONTHLY_REPORT_AUTO_PREPARATION || 'false' }}
           monthly-report.auto-preparation.asset-version=${{ vars.STAGING_MONTHLY_REPORT_ASSET_VERSION || '' }}
           monthly-report.auto-approval.enabled=${{ vars.STAGING_MONTHLY_REPORT_AUTO_APPROVAL || 'false' }}
+          # 리허설용 손잡이 — 스테이징에서만 연다. 값이 없으면 운영과 같은 기본값이다.
+          # 지난 달을 날짜와 무관하게 돌려 보려면 WINDOW_DAYS 를 늘리고, 푸시를 바로 보려면 PUSH_TIME 을 이미 지난 시각으로 둔다.
+          monthly-report.auto-approval.approval-time=${{ vars.STAGING_MONTHLY_REPORT_APPROVAL_TIME || '11:00' }}
+          monthly-report.auto-approval.push-time=${{ vars.STAGING_MONTHLY_REPORT_PUSH_TIME || '12:00' }}
+          monthly-report.auto-approval.min-review-minutes=${{ vars.STAGING_MONTHLY_REPORT_MIN_REVIEW_MINUTES || '30' }}
+          monthly-report.auto-approval.window-days=${{ vars.STAGING_MONTHLY_REPORT_WINDOW_DAYS || '7' }}
+          monthly-report.admin.poll-delay-ms=${{ vars.STAGING_MONTHLY_REPORT_POLL_DELAY_MS || '5000' }}
 
           spring.jpa.hibernate.ddl-auto=validate
           spring.jpa.show-sql=false
