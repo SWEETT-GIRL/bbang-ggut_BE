@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
@@ -15,7 +16,9 @@ import com.google.firebase.messaging.FirebaseMessaging;
 
 import jakarta.annotation.PostConstruct;
 
+/** 가짜 FCM(fcm.fake.enabled=true)에서는 뜨지 않는다 — 그 모드는 Firebase 키 없이도 서버가 뜬다. */
 @Configuration
+@ConditionalOnProperty(prefix = "fcm.fake", name = "enabled", havingValue = "false", matchIfMissing = true)
 public class FirebaseConfig {
 
 	@Value("${firebase.config.path}")
