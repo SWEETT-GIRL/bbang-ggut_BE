@@ -13,11 +13,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import sweetgirl.dataops.proposal.service.ProposalCommandService;
 import sweetgirl.dataops.reconcile.enums.ReconcileMode;
 import sweetgirl.dataops.reconcile.policy.BeverageFilter;
@@ -586,26 +589,40 @@ class ReconcileServiceTest {
 	}
 
 	@Test
-	@ExtendWith(OutputCaptureExtension.class)
-	void 설명_근거_제외는_출처별_건수와_안전하게_직렬화한_대상명을_남긴다(CapturedOutput output) {
+	void 설명_근거_제외는_출처별_건수와_안전하게_직렬화한_대상명을_남긴다() {
 		givenStore("빵집", null, List.of());
 		List<ParsedMenu> menus = new java.util.ArrayList<>();
 		menus.add(new ParsedMenu("미상\n위조 로그 " + "가".repeat(300), "4500", "진한 초코 라떼", List.of(), null));
 		for (int index = 1; index < 21; index++)
 			menus.add(new ParsedMenu("미상" + index, "4500", "진한 초코 라떼", List.of(), null));
 
-		reconcileTrusted(1L, 10L, parsedPlace("빵집", null, List.of(), menus, null));
+		Logger logger = (Logger)LoggerFactory.getLogger(ReconcileService.class);
+		Level previousLevel = logger.getLevel();
+		ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.setContext(logger.getLoggerContext());
+		appender.start();
+		logger.addAppender(appender);
+		logger.setLevel(Level.INFO);
+		try {
+			reconcileTrusted(1L, 10L, parsedPlace("빵집", null, List.of(), menus, null));
 
-		String line = output.getOut().lines().filter(value -> value.contains("reason=DESCRIPTION_DRINK_END"))
-			.findFirst().orElseThrow();
-		assertThat(line).contains("storeId=1", "source=BAEMIN", "count=21", "snapshotId=10", "omittedNames=1", "\\n위조 로그");
-		String namesJson = line.substring(line.indexOf("menuNames=") + "menuNames=".length(), line.indexOf(" omittedNames="));
-		tools.jackson.databind.JsonNode names = new ObjectMapper().readTree(namesJson);
-		assertThat(names.size()).isEqualTo(20);
-		for (tools.jackson.databind.JsonNode name : names)
-			assertThat(name.asString().codePointCount(0, name.asString().length())).isLessThanOrEqualTo(120);
-		assertThat(output.getOut().lines()).noneMatch(value -> value.startsWith("위조 로그"));
-		then(proposalCommandService).shouldHaveNoInteractions();
+			List<String> messages = appender.list.stream().map(ILoggingEvent::getFormattedMessage)
+				.filter(value -> value.contains("reason=DESCRIPTION_DRINK_END")).toList();
+			assertThat(messages).hasSize(1);
+			String line = messages.get(0);
+			assertThat(line).contains("storeId=1", "source=BAEMIN", "count=21", "snapshotId=10", "omittedNames=1", "\\n위조 로그")
+				.doesNotContain("\n", "\r");
+			String namesJson = line.substring(line.indexOf("menuNames=") + "menuNames=".length(), line.indexOf(" omittedNames="));
+			tools.jackson.databind.JsonNode names = new ObjectMapper().readTree(namesJson);
+			assertThat(names.size()).isEqualTo(20);
+			for (tools.jackson.databind.JsonNode name : names)
+				assertThat(name.asString().codePointCount(0, name.asString().length())).isLessThanOrEqualTo(120);
+			then(proposalCommandService).shouldHaveNoInteractions();
+		} finally {
+			logger.detachAppender(appender);
+			appender.stop();
+			logger.setLevel(previousLevel);
+		}
 	}
 
 	@Test
