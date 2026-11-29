@@ -15,6 +15,8 @@ REQUIRED = {
     'LAMBDA_CALLBACK_SECRET_KEY', 'ADMIN_API_KEY',
 }
 OPTIONAL = {'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET', 'GEMINI_API_KEY',
+            'DATAOPS_IMAGE_SYNC_API_KEY', 'DATAOPS_IMAGE_SYNC_ENABLED',
+            'AWS_CREDENTIALS_ACCESS_KEY', 'AWS_CREDENTIALS_SECRET_KEY',
             'OPENAI_API_KEY', 'CLAUDE_API_KEY', 'SLACK_ERROR_WEBHOOK_URL', 'OPS_SERVER_ERROR_ALERT_ENABLED',
             # 메모 초안 Redis. MODE 가 없으면 초안 기능은 뜨지 않는다.
             'COURSE_DRAFT_REDIS_MODE', 'COURSE_DRAFT_REDIS_HOST', 'COURSE_DRAFT_REDIS_PORT',
@@ -39,6 +41,15 @@ def validate_secret(secret):
         if key in REQUIRED and not value.strip():
             raise ValueError(f'Empty required value for {key}')
     alert_enabled = env.get('OPS_SERVER_ERROR_ALERT_ENABLED', 'false')
+    if bool(env.get('AWS_CREDENTIALS_ACCESS_KEY', '').strip()) != bool(env.get('AWS_CREDENTIALS_SECRET_KEY', '').strip()):
+        raise ValueError('AWS credentials must be supplied together')
+    images = env.get('DATAOPS_IMAGE_SYNC_ENABLED', 'false')
+    if images not in ('true', 'false'):
+        raise ValueError('DATAOPS_IMAGE_SYNC_ENABLED must be true or false')
+    if images == 'true':
+        key = env.get('DATAOPS_IMAGE_SYNC_API_KEY', '').strip()
+        if len(key) < 32 or key == env.get('ADMIN_API_KEY', '').strip():
+            raise ValueError('Image sync requires a separate API key of at least 32 characters')
     if alert_enabled not in ('true', 'false'):
         raise ValueError('OPS_SERVER_ERROR_ALERT_ENABLED must be true or false')
     if alert_enabled == 'true' and not env.get('SLACK_ERROR_WEBHOOK_URL', '').strip():

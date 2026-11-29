@@ -65,6 +65,10 @@ public class S3KeyReferenceJdbcRepository {
 				-- 리사이즈 콜백이 먼저 와서 행 저장을 기다리는 파일
 				UNION ALL
 				SELECT aws_key FROM image_processing_callback
+				UNION ALL
+				SELECT a.aws_key FROM menu_image_sync_asset a
+				JOIN menu_image_sync_request r ON r.request_id=a.request_id
+				WHERE a.status <> 'RETIRED' AND r.status IN ('QUEUED','WAITING','RETRY')
 				-- 자기 원본과 다른 원본의 크기 조정본을 가리키는 행
 				UNION ALL
 				SELECT resized.resized_key

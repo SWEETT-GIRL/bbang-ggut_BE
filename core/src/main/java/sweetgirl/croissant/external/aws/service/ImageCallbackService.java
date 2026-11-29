@@ -39,6 +39,7 @@ public class ImageCallbackService {
 	private final BreadRecordPhotoRepository breadRecordPhotoRepository;
 	private final ImageProcessingCallbackService imageProcessingCallbackService;
 	private final ImagePipelineMetrics imagePipelineMetrics;
+	private final sweetgirl.croissant.imagesync.repository.ImageAssetRepository imageSyncAssets;
 
 	@Transactional
 	public void updateImageStatus(ImageStatusUpdateRequest request) {
@@ -49,6 +50,11 @@ public class ImageCallbackService {
 			throw new S3StorageException(S3ErrorCode.INVALID_STATUS_VALUE);
 		}
 		validateSupportedPrefix(awsKey);
+		if ((awsKey.startsWith(S3Folder.MENUS.prefix()) || awsKey.startsWith(S3Folder.STORES.prefix()))
+			&& imageSyncAssets.callback(awsKey, status.name())) {
+			imagePipelineMetrics.recordCallback(status, null);
+			return;
+		}
 
 		// 콜백을 먼저 저장해야 이미지 row 생성 트랜잭션과 동시에 실행돼도 상태가 유실되지 않는다.
 		imageProcessingCallbackService.savePendingCallback(awsKey, status, request.getFailReason());

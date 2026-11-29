@@ -6,6 +6,20 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class RefreshReceiptTest {
+    @Test void images_must_finish_before_the_item_checkpoint() {
+        tools.jackson.databind.node.ObjectNode receipt = receipt();
+        tools.jackson.databind.node.ObjectNode images = receipt.putObject("imageSync");
+        images.put("captureId", "one").put("pending", 1).put("held", 0);
+        images.putArray("items");
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).isInstanceOf(IllegalStateException.class);
+        images.put("pending", 0);
+        images.withArray("items").addObject().put("status", "CLEANUP").put("cleanupPending", 1);
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).isInstanceOf(IllegalStateException.class);
+        images.putArray("items").addObject().put("status", "COMPLETED").put("cleanupPending", 0);
+        assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("READY");
+        images.put("held", 1);
+        assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("HELD");
+    }
     private final ObjectMapper mapper = new ObjectMapper();
     private tools.jackson.databind.node.ObjectNode receipt() {
         return (tools.jackson.databind.node.ObjectNode)mapper.readTree("""

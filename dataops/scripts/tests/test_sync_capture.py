@@ -9,6 +9,20 @@ from capture_spool import CaptureSpool
 
 
 class SyncCaptureTest(unittest.TestCase):
+    def test_expired_observation_does_not_dispatch_images_before_renewal(self):
+        request = dict(storeId=1, source='NAVER', payload={}, externalId='123', observationId='capture',
+                       observedAt='2026-11-30T00:00:00Z', attemptSeq=1)
+        applied = dict(captureId='capture', applied=0, alreadyApplied=0, held=0, failed=0, unknown=0,
+                       excluded=0, items=[], observationHold='OBSERVATION_EXPIRED')
+        response = Mock()
+        response.json.return_value = {'data': applied}
+        with patch.object(worker, 'submit_snapshot', return_value={'captureId': 'capture'}), \
+                patch.object(worker.requests, 'post', return_value=response), \
+                patch('menu_image_sync.synchronize') as images:
+            result = worker.submit_retained('http://unused', {'request': request}, auto_apply=True)
+            images.assert_not_called()
+            self.assertEqual(result['automaticApply']['observationHold'], 'OBSERVATION_EXPIRED')
+
     def test_partial_receipt_is_accepted_as_distinct_scoped_result(self):
         response = Mock()
         identity = "partial-receipt"

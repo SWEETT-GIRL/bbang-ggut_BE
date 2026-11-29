@@ -6,14 +6,21 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Executor;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.PropertiesPropertySource;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import sweetgirl.croissant.admin.bulkimport.loader.DongListLoader;
@@ -22,6 +29,7 @@ import sweetgirl.croissant.admin.bulkimport.service.BulkImportProgressService;
 import sweetgirl.croissant.admin.bulkimport.service.DongImporter;
 import sweetgirl.croissant.breadranking.repository.BreadCategoryRepository;
 import sweetgirl.croissant.breadranking.service.BreadCategorySeeder;
+import sweetgirl.croissant.external.aws.config.AwsProperties;
 import sweetgirl.croissant.external.slack.client.SlackWebhookClient;
 import sweetgirl.croissant.external.slack.config.SlackProperties;
 import sweetgirl.croissant.global.alert.SlackServerErrorAlerter;
@@ -87,6 +95,26 @@ class V2RuntimeConfigTest {
 		alerts.run(result -> assertThat(result).doesNotHaveBean(SlackServerErrorAlerter.class));
 		alerts.withPropertyValues("OPS_SERVER_ERROR_ALERT_ENABLED=true")
 			.run(result -> assertThat(result).hasSingleBean(SlackServerErrorAlerter.class));
+	}
+
+	@Test
+	@DisplayName("v2의 선택적 S3 자격 환경변수를 실제 설정 이름에 연결한다")
+	void optionalS3CredentialsBindFromRuntimeEnvironment() throws IOException {
+		Properties properties = new Properties();
+		try (InputStream input = new ClassPathResource("application-v2.properties").getInputStream()) {
+			properties.load(input);
+		}
+		MockEnvironment environment = new MockEnvironment();
+		environment.getPropertySources().addLast(new PropertiesPropertySource("v2", properties));
+		AwsProperties defaults = Binder.get(environment).bind("aws", Bindable.of(AwsProperties.class)).get();
+		assertThat(defaults.getCredentials().getAccessKey()).isEmpty();
+		assertThat(defaults.getCredentials().getSecretKey()).isEmpty();
+		environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("runtime", Map.of(
+			"AWS_CREDENTIALS_ACCESS_KEY", "local-test-access",
+			"AWS_CREDENTIALS_SECRET_KEY", "local-test-secret")));
+		AwsProperties configured = Binder.get(environment).bind("aws", Bindable.of(AwsProperties.class)).get();
+		assertThat(configured.getCredentials().getAccessKey()).isEqualTo("local-test-access");
+		assertThat(configured.getCredentials().getSecretKey()).isEqualTo("local-test-secret");
 	}
 
 	@Test
