@@ -97,7 +97,7 @@ class RefreshChunkPostgresTest {
             INSERT INTO store_sync_state(id,store_id,source,state,external_id,next_due_at)
             SELECT n,n,'NAVER','ACTIVE',n::text,localtimestamp-interval '1 day' FROM generate_series(1,20) n
             """);
-        observer = RefreshBatchMain.repository(source, new JdbcTransactionManager(source));
+        observer = RefreshBatchConfiguration.repository(source, new JdbcTransactionManager(source));
     }
 
     @AfterEach
@@ -307,7 +307,7 @@ class RefreshChunkPostgresTest {
     @SuppressWarnings("removal")
     private JobExecution launch(RefreshWorkRepository work, RefreshWorkerClient client, Consumer<StepExecution> afterWrite,
                                 int chunkSize, int workers) throws Exception {
-        JobRepository repository = RefreshBatchMain.repository(work.dataSource(),work.transactionManager());
+        JobRepository repository = RefreshBatchConfiguration.repository(work.dataSource(),work.transactionManager());
         RefreshItemReader reader = new RefreshItemReader(work,runId);
         RefreshItemWriter writer = new RefreshItemWriter(client,work,runId);
         AtomicReference<StepExecution> executing = new AtomicReference<>();

@@ -80,7 +80,7 @@ public final class CycleBatchMain {
 
     static int execute(CyclePlan plan, CycleWorkRepository work, DataSource source, UUID runId, StageRunner runner) throws Exception {
         JdbcTransactionManager manager = new JdbcTransactionManager(source);
-        JobRepository repository = RefreshBatchMain.repository(source, manager);
+        JobRepository repository = RefreshBatchConfiguration.repository(source, manager);
         List<Step> steps = new ArrayList<>();
         for (CyclePlan.Stage stage : plan.stages()) {
             steps.add(stageStep(stage, work, runner, repository, manager));

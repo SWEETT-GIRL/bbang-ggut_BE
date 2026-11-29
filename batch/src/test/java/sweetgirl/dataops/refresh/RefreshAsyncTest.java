@@ -108,13 +108,13 @@ class RefreshAsyncTest {
     void command_line_keeps_serial_default_and_rejects_excess_concurrency() {
         List<String> base = List.of("--run-id",UUID.randomUUID().toString(),"--server","http://localhost:8090",
             "--work-dir","/tmp/refresh-options-test","--worker","/tmp/refresh-options-test/worker.py");
-        RefreshBatchMain.Options defaults = RefreshBatchMain.Options.parse(base.toArray(String[]::new));
+        RefreshOptions defaults = RefreshOptions.parse(base.toArray(String[]::new));
         assertThat(defaults.collectionWorkers()).isEqualTo(1);
         assertThat(defaults.chunkSize()).isEqualTo(5);
         for (String value : List.of("0","5")) {
             java.util.ArrayList<String> arguments = new java.util.ArrayList<>(base);
             arguments.addAll(List.of("--collection-workers",value));
-            assertThatThrownBy(() -> RefreshBatchMain.Options.parse(arguments.toArray(String[]::new)))
+            assertThatThrownBy(() -> RefreshOptions.parse(arguments.toArray(String[]::new)))
                 .isInstanceOf(IllegalArgumentException.class);
         }
     }
