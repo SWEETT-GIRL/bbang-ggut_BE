@@ -36,6 +36,18 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: ${{ needs.changes.outputs.batch == 'true' && 'postgres:16-alpine' || '' }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -54,6 +66,11 @@ jobs:
       - name: Build and test selected scope
         env:
           BUILD_SCOPE: ${{ needs.changes.outputs.build_scope }}
+          DATAOPS_AUTO_APPLY_TEST_JDBC_URL: ${{ needs.changes.outputs.batch == 'true' && 'jdbc:postgresql://127.0.0.1:5432/postgres' || '' }}
+          DATAOPS_BARRIER_TEST_JDBC_URL: ${{ needs.changes.outputs.batch == 'true' && 'jdbc:postgresql://127.0.0.1:5432/postgres' || '' }}
+          DATAOPS_AGENT_APPLY_TEST_JDBC_URL: ${{ needs.changes.outputs.batch == 'true' && 'jdbc:postgresql://127.0.0.1:5432/postgres' || '' }}
+          DATAOPS_REFRESH_TEST_URL: ${{ needs.changes.outputs.batch == 'true' && 'jdbc:postgresql://127.0.0.1:5432/postgres' || '' }}
+          DATAOPS_REFRESH_TEST_PASSWORD: ''
         run: |
           # :batch:build도 배치 테스트 전체를 실행한다. 개별 테스트·태그를 제외하지 않는다.
           case "$BUILD_SCOPE" in
@@ -61,6 +78,22 @@ jobs:
             full) ./gradlew build -x installGitHooks --no-daemon ;;
             *) echo "::error::Unknown build scope"; exit 1 ;;
           esac
+      - name: Verify PostgreSQL regression tests ran
+        if: needs.changes.outputs.batch == 'true'
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = Path('batch/build/test-results/test')
+          for suite in ('AutomaticApplyPostgresTest', 'MenuUpdateExclusionPostgresTest', 'RefreshRecoveryPostgresTest'):
+              files = list(reports.glob(f'TEST-*.{suite}.xml'))
+              assert len(files) == 1, f'{suite}: missing or duplicate report'
+              result = ET.parse(files[0]).getroot()
+              assert int(result.attrib['tests']) > 0, f'{suite}: no tests'
+              assert all(int(result.attrib[key]) == 0 for key in ('skipped', 'failures', 'errors')), f'{suite}: tests skipped or failed'
+              print(f"{suite}: {result.attrib['tests']} tests passed without skips")
+          PYTHON
   # 워크플로 파일이 바뀐 PR 에서만 돈다 — 입력이 같으면 결과도 지난 실행과 같다.
   deployment-config:
     needs: changes
