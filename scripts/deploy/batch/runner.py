@@ -33,7 +33,7 @@ OPTIONAL = {
     # 캐시 Redis Sentinel — 있으면 HOST 대신 감시자에게 마스터를 묻는다(급부상 순위 계산이 쓴다)
     'SPRING_DATA_REDIS_SENTINEL_MASTER', 'SPRING_DATA_REDIS_SENTINEL_NODES',
     'TRENDING_ENABLED', 'SEARCH_MISS_TRIAGE_ENABLED', 'SEARCH_MISS_TRIAGE_AUTO_APPLY_VERDICTS', 'SEARCH_MISS_TRIAGE_MODEL',
-    'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'KAKAO_API_KEY', 'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET',
+    'CLAUDE_API_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'KAKAO_API_KEY', 'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET',
     'SLACK_ERROR_WEBHOOK_URL', 'SLACK_REPORT_WEBHOOK_URL', 'SLACK_ABUSE_WEBHOOK_URL', 'SLACK_LETTER_WEBHOOK_URL',
     'SLACK_SEARCH_MISS_WEBHOOK_URL', 'SLACK_NOTIFICATION_ENABLED',
     # dataops — 판정 서버(dataops 스키마)·API 키·반영용 운영 쓰기 계정·사진 반영(본 앱 어드민 API)
@@ -43,7 +43,7 @@ OPTIONAL = {
     'DATAOPS_PUBLIC_DATASETS', 'DATAOPS_PUBLIC_MAX_PAGES', 'DATAOPS_CYCLE_MAX_ITEMS', 'DATAOPS_SWEEP_MAX_REGIONS',
     'DATAOPS_MIGRATION_DB_USERNAME', 'DATAOPS_MIGRATION_DB_PASSWORD',
     'DATAOPS_PROD_DB_USERNAME', 'DATAOPS_PROD_DB_PASSWORD',
-    'DATAOPS_AUTO_APPLY_ENABLED', 'DATAOPS_AUTO_APPLY_DB_USERNAME', 'DATAOPS_AUTO_APPLY_DB_PASSWORD',
+    'DATAOPS_AUTO_APPLY_ENABLED', 'DATAOPS_MENU_ADMISSION_ENABLED', 'DATAOPS_AUTO_APPLY_DB_USERNAME', 'DATAOPS_AUTO_APPLY_DB_PASSWORD',
     'ADMIN_API_KEY', 'WAS_SERVER_URL',
     'DATAOPS_IMAGE_SYNC_API_KEY', 'DATAOPS_IMAGE_SYNC_ENABLED',
     'DATAOPS_KAFKA_ENABLED', 'DATAOPS_KAFKA_BOOTSTRAP_SERVERS', 'DATAOPS_KAFKA_TOPIC', 'DATAOPS_KAFKA_GROUP_ID',
@@ -276,6 +276,16 @@ def execution_environment(env, command):
         if automatic not in ('true', 'false'):
             raise ValueError('DATAOPS_AUTO_APPLY_ENABLED must be true or false')
         selected['DATAOPS_AUTO_APPLY_ENABLED'] = automatic
+        admission = env.get('DATAOPS_MENU_ADMISSION_ENABLED', 'false') if live_refresh else 'false'
+        if admission not in ('true', 'false'):
+            raise ValueError('DATAOPS_MENU_ADMISSION_ENABLED must be true or false')
+        selected['DATAOPS_MENU_ADMISSION_ENABLED'] = admission
+        if admission == 'true':
+            if automatic != 'true':
+                raise ValueError('Menu admission requires automatic apply')
+            required = required | {'TYPESAFE_API_KEY', 'CLAUDE_API_KEY'}
+        else:
+            selected.pop('TYPESAFE_API_KEY', None)
         kafka_parameters = {'DATAOPS_KAFKA_BOOTSTRAP_SERVERS', 'DATAOPS_KAFKA_TOPIC', 'DATAOPS_KAFKA_GROUP_ID'}
         kafka = env.get('DATAOPS_KAFKA_ENABLED', 'false') if live_refresh else 'false'
         if kafka not in ('true', 'false'):

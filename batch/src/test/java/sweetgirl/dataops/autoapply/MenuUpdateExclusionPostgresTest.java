@@ -104,7 +104,7 @@ class MenuUpdateExclusionPostgresTest {
             new ResponseDiagnostics.Issue("placeDetail.menus", "MENU_INCOMPLETE", "null", false)), true));
         service = transactional(new AutomaticApplyCommandService(source, new DataSourceTransactionManager(source), mapper, barrier,
             diagnostics, new NaverPlaceParser(), reconcile, queries, new AutomaticApplyPolicy(mapper), commands,
-            mock(AutomaticApplyWriter.class), menuSources, exclusions));
+            mock(AutomaticApplyWriter.class), menuSources, exclusions, java.util.Optional.empty()));
     }
 
     @AfterEach void cleanup() { admin.execute("DROP SCHEMA " + schema + " CASCADE"); }

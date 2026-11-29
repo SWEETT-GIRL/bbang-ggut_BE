@@ -1,0 +1,22 @@
+{
+  "incident-butterbar-matcha": {
+    "name": "버터바 말차",
+    "groupName": "구움과자",
+    "description": "말차 가루를 넣어 구운 버터바"
+  },
+  "incident-iced-vanilla-latte": {
+    "name": "아이스바릴라라때",
+    "groupName": "음료",
+    "description": "에스프레소와 우유, 바닐라 시럽을 넣은 아이스 음료"
+  },
+  "incident-latte-hot": {
+    "name": "라때핫",
+    "groupName": "음료",
+    "description": "에스프레소와 데운 우유를 섞은 따뜻한 커피"
+  },
+  "incident-wrapper-option": {
+    "name": "보자기추가크리스탈실크홑실크양겹",
+    "groupName": "포장 옵션",
+    "description": "선물 주문에 추가하는 보자기 포장 옵션"
+  }
+}
