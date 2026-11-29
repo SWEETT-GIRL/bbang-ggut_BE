@@ -141,6 +141,14 @@ jobs:
 
           firebase.config.path=firebase/firebase-service-account.json
 
+          # 가짜 FCM — 스테이징에서만 연다. 켜면 실제 푸시가 한 건도 나가지 않고 지연 · 오류만 흉내 낸다.
+          # 발송 단계의 부하 · 장애 대응을 볼 때만 켜고, 끝나면 반드시 false 로 되돌린다.
+          fcm.fake.enabled=${{ vars.STAGING_FCM_FAKE || 'false' }}
+          fcm.fake.latency=${{ vars.STAGING_FCM_FAKE_LATENCY || '150ms' }}
+          fcm.fake.jitter=${{ vars.STAGING_FCM_FAKE_JITTER || '0ms' }}
+          fcm.fake.error-rate=${{ vars.STAGING_FCM_FAKE_ERROR_RATE || '0' }}
+          fcm.fake.error-code=${{ vars.STAGING_FCM_FAKE_ERROR_CODE || 'UNAVAILABLE' }}
+
           oauth2.front-redirect-uri=bbanggut://permission-location
 
           # 월간 초안 자동 생성. 자동 승인을 켜지 않으면 발행·푸시는 어드민 검토 후 승인한다.
