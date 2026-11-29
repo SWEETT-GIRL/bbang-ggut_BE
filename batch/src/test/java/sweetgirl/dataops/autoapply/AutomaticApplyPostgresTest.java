@@ -111,7 +111,7 @@ class AutomaticApplyPostgresTest {
 		return transactional(new AutomaticApplyCommandService(source, new DataSourceTransactionManager(source), mapper,
 			new StoreObservationBarrier(source, source), diagnostics, new NaverPlaceParser(), reconcile,
 			queries, new AutomaticApplyPolicy(mapper), commands, writer,
-			new MenuPriceUpdateSourceGate(source, beans.getBeanProvider(sweetgirl.dataops.serving.client.ServingReader.class),
+			new MenuPriceUpdateSourceQueryService(source, beans.getBeanProvider(sweetgirl.dataops.serving.client.ServingReader.class),
 				new MenuUpdateEvidencePolicy(mapper))));
 	}
 
@@ -125,7 +125,8 @@ class AutomaticApplyPostgresTest {
 
 	static Stream<Class<?>> changedPolicies() {
 		return Stream.of(BeverageFilter.class, MergePolicy.class, MenuCategoryClassifier.class,
-			MenuPriceUpdateSourceGate.class, MenuUpdateEvidencePolicy.class);
+			MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuCompositionPolicy.class,
+			sweetgirl.dataops.reconcile.policy.MenuProductTerms.class);
 	}
 
 	@ParameterizedTest
@@ -146,6 +147,20 @@ class AutomaticApplyPostgresTest {
 		var result = service.apply("current");
 		assertThat(result.held()).isEqualTo(1);
 		assertThat(result.items().get(0).reason()).isEqualTo("POLICY_CHANGED");
+		assertThat(jdbc.queryForObject("SELECT price FROM menu WHERE id=1", Integer.class)).isEqualTo(3000);
+		verify(commands, times(1)).approveAutomatically(anyLong(), any(), any(), any());
+	}
+
+	@Test void changed_product_terms_block_an_unfinished_saved_plan() {
+		when(commands.approveAutomatically(anyLong(), any(), any(), any()))
+			.thenThrow(new IllegalStateException("interrupted before claim"));
+		assertThatThrownBy(() -> service.apply("current")).hasMessage("interrupted before claim");
+		try (org.mockito.MockedStatic<sweetgirl.dataops.reconcile.policy.MenuProductTerms> terms =
+				mockStatic(sweetgirl.dataops.reconcile.policy.MenuProductTerms.class, CALLS_REAL_METHODS)) {
+			terms.when(sweetgirl.dataops.reconcile.policy.MenuProductTerms::definition).thenReturn("changed vocabulary");
+			service = newService();
+		}
+		assertThat(service.apply("current").items().get(0).reason()).isEqualTo("POLICY_CHANGED");
 		assertThat(jdbc.queryForObject("SELECT price FROM menu WHERE id=1", Integer.class)).isEqualTo(3000);
 		verify(commands, times(1)).approveAutomatically(anyLong(), any(), any(), any());
 	}

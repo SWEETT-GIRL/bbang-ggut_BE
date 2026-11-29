@@ -1,6 +1,5 @@
 package sweetgirl.dataops.autoapply;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -8,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -24,11 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class MenuUpdateEvidencePolicy {
 
-	private static final Pattern DRINK = Pattern.compile(
-		"아메리카노|라떼|라테|라뗴|슈페너|슈패너|커피|에스프레소|카푸치노|콜드브루|스무디|에이드|주스|밀크티|coffee|latte|ade|smoothie|juice");
-	private static final Pattern DESSERT = Pattern.compile("빵|도넛|도너츠|쿠키|마카롱|스콘|케이크|베이글|휘낭시에|크루아상");
 	private final ObjectMapper mapper;
 	private final BeverageFilter menuFilter = new BeverageFilter();
+	private final MenuCompositionPolicy composition = new MenuCompositionPolicy();
 
 	public void verify(AutomaticCandidate candidate, JsonNode payload, String externalId,
 			String currentMenuName, String registeredSourceMenuId) {
@@ -38,38 +35,37 @@ public class MenuUpdateEvidencePolicy {
 		if (key.isBlank()) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
 		JsonNode root = placeRoot(payload, externalId);
 		JsonNode baemin = resolve(payload, root.path("baemin"));
-		if (!"PlaceDetail_BaeminData".equals(text(baemin.path("__typename"))))
+		if (!"PlaceDetail_BaeminData".equals(text(baemin.path("__typename")).orElse("")))
 			hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
 		JsonNode menus = resolve(payload, baemin.path("menus"));
 		if (!menus.isArray()) hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
 		List<JsonNode> matches = new ArrayList<>();
 		Set<String> rootIds = new HashSet<>();
 		Map<String, Integer> sourceMenuIdCounts = new HashMap<>();
-		for (JsonNode item : menus) {
-			JsonNode menu = resolve(payload, item);
+		for (JsonNode menuReference : menus) {
+			JsonNode menu = resolve(payload, menuReference);
 			verifyMenuShape(menu);
-			if (!rootIds.add(text(menu.path("id")))) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
-			String sourceMenuId = text(menu.path("menuId"));
-			if (sourceMenuId != null) sourceMenuIdCounts.merge(sourceMenuId, 1, Integer::sum);
-			if (key.equals(ReconcileService.menuKey(text(menu.path("name"))))) matches.add(menu);
+			if (!rootIds.add(text(menu.path("id")).orElse(""))) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
+			text(menu.path("menuId")).ifPresent(sourceMenuId -> sourceMenuIdCounts.merge(sourceMenuId, 1, Integer::sum));
+			if (key.equals(ReconcileService.menuKey(text(menu.path("name")).orElse("")))) matches.add(menu);
 		}
 		if (matches.size() != 1) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
 		JsonNode selected = matches.get(0);
 		verifyMenuSource(selected);
 		// id는 Apollo 엔티티 식별자이며, 갱신 기준으로 등록한 배민 메뉴 식별자는 menuId다.
-		String sourceMenuId = text(selected.path("menuId"));
-		if (sourceMenuId == null || sourceMenuId.isBlank()
+		String sourceMenuId = text(selected.path("menuId")).orElse("");
+		if (sourceMenuId.isBlank()
 			|| sourceMenuIdCounts.getOrDefault(sourceMenuId, 0) != 1
 			|| registeredSourceMenuId != null && !sourceMenuId.equals(registeredSourceMenuId))
 			hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
 		Set<String> groups = groupsFor(payload, baemin, selected, key);
-		String name = text(selected.path("name"));
-		String description = text(selected.path("desc"));
-		if (mixedSet(name, description, groups)) hold(AutomaticApplyException.Reason.MIXED_MENU_SET_REVIEW_REQUIRED);
+		String name = text(selected.path("name")).orElse("");
+		String description = text(selected.path("desc")).orElse("");
+		if (composition.isMixed(name, description, groups)) hold(AutomaticApplyException.Reason.MIXED_MENU_SET_REVIEW_REQUIRED);
 		for (String group : groups.isEmpty() ? Set.of("") : groups) {
-			if (menuFilter.isExcluded(name, group, description)) {
-				String evidence = (name + " " + group + " " + (description == null ? "" : description)).toLowerCase(Locale.ROOT);
-				hold(DRINK.matcher(evidence).find() ? AutomaticApplyException.Reason.MENU_BEVERAGE_REVIEW_REQUIRED
+			if (menuFilter.isExcluded(name, group)) {
+				String evidence = (name + " " + group).toLowerCase(Locale.ROOT);
+				hold(composition.hasDrink(evidence) ? AutomaticApplyException.Reason.MENU_BEVERAGE_REVIEW_REQUIRED
 					: AutomaticApplyException.Reason.MENU_POLICY_REVIEW_REQUIRED);
 			}
 		}
@@ -86,7 +82,7 @@ public class MenuUpdateEvidencePolicy {
 			if (!key.endsWith(")")) hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
 			JsonNode arguments = json(key.substring("placeDetail(".length(), key.length() - 1));
 			JsonNode input = arguments.has("input") ? arguments.path("input") : arguments;
-			if (!externalId.equals(text(input.path("id")))) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
+			if (!externalId.equals(text(input.path("id")).orElse(""))) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
 			roots.add(resolve(payload, entry.getValue()));
 		}
 		if (roots.size() != 1) hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
@@ -106,12 +102,12 @@ public class MenuUpdateEvidencePolicy {
 	}
 
 	private void verifyBaseId(JsonNode node, String externalId) {
-		if (!node.isObject() || !externalId.equals(text(node.path("id"))))
+		if (!node.isObject() || !externalId.equals(text(node.path("id")).orElse("")))
 			hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
 	}
 
 	private void verifyPlaceId(JsonNode node, String externalId) {
-		if (node.has("id") && !externalId.equals(text(node.path("id"))))
+		if (node.has("id") && !externalId.equals(text(node.path("id")).orElse("")))
 			hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
 	}
 
@@ -123,13 +119,13 @@ public class MenuUpdateEvidencePolicy {
 		for (JsonNode entry : groups) {
 			JsonNode group = resolve(payload, entry);
 			JsonNode members = resolve(payload, group.path("menus"));
-			if (!"PlaceDetail_BaeminMenuGroup".equals(text(group.path("__typename")))
+			if (!"PlaceDetail_BaeminMenuGroup".equals(text(group.path("__typename")).orElse(""))
 				|| !group.path("name").isString() || !members.isArray())
 				hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
 			for (JsonNode member : members) {
 				JsonNode menu = resolve(payload, member);
 				verifyMenuShape(menu);
-				boolean sameName = key.equals(ReconcileService.menuKey(text(menu.path("name"))));
+				boolean sameName = key.equals(ReconcileService.menuKey(text(menu.path("name")).orElse("")));
 				boolean sameId = selected.path("id").equals(menu.path("id"));
 				boolean sameSourceMenuId = text(selected.path("menuId")).equals(text(menu.path("menuId")));
 				if (!sameName && !sameId && !sameSourceMenuId) continue;
@@ -147,12 +143,12 @@ public class MenuUpdateEvidencePolicy {
 	}
 
 	private void verifyMenuSource(JsonNode menu) {
-		if (!"baemin".equals(text(menu.path("source")))) hold(AutomaticApplyException.Reason.SOURCE_CONFLICT);
+		if (!"baemin".equals(text(menu.path("source")).orElse(""))) hold(AutomaticApplyException.Reason.SOURCE_CONFLICT);
 	}
 
 	private void verifyMenuShape(JsonNode menu) {
-		if (!"PlaceDetail_BaeminMenu".equals(text(menu.path("__typename")))
-			|| text(menu.path("id")) == null || text(menu.path("id")).isBlank()
+		if (!"PlaceDetail_BaeminMenu".equals(text(menu.path("__typename")).orElse(""))
+			|| text(menu.path("id")).orElse("").isBlank()
 			|| !menu.path("name").isString() || menu.path("name").asString().isBlank())
 			hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
 		for (String field : List.of("price", "desc")) {
@@ -163,31 +159,16 @@ public class MenuUpdateEvidencePolicy {
 		}
 	}
 
-	private boolean mixedSet(String name, String description, Set<String> groups) {
-		if (groups.stream().map(this::compact).anyMatch("베이커리&커피세트메뉴"::equals)) return true;
-		if (!name.contains("세트") || description == null) return false;
-		String[] components = description.toLowerCase(Locale.ROOT).split("[+&]");
-		if (components.length < 2) return false;
-		boolean dessert = false;
-		boolean drink = false;
-		for (String component : components) {
-			boolean excluded = menuFilter.isExcluded(component.strip(), null);
-			dessert |= DESSERT.matcher(component).find() && !excluded;
-			drink |= DRINK.matcher(component).find() && excluded;
-		}
-		return dessert && drink;
-	}
-
 	private void verifyValue(AutomaticCandidate candidate, JsonNode menu) {
 		JsonNode value = json(candidate.newValue());
 		if (candidate.target().endsWith(".price")) {
-			String price = text(menu.path("price"));
-			if (price == null || !price.matches("\\d{1,9}") || !value.isIntegralNumber()
+			String price = text(menu.path("price")).orElse("");
+			if (!price.matches("\\d{1,9}") || !value.isIntegralNumber()
 				|| !value.canConvertToInt() || value.asInt() != Integer.parseInt(price))
 				hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT);
 		} else {
-			String description = text(menu.path("desc"));
-			String normalized = description == null ? "" : description.replaceAll("\\s+", " ").trim();
+			String description = text(menu.path("desc")).orElse("");
+			String normalized = description.replaceAll("\\s+", " ").trim();
 			if (normalized.length() > 255) normalized = normalized.substring(0, 255);
 			if (normalized.isEmpty() || !value.isString() || !normalized.equals(value.asString()))
 				hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT);
@@ -197,8 +178,8 @@ public class MenuUpdateEvidencePolicy {
 	private JsonNode resolve(JsonNode payload, JsonNode node) {
 		Set<String> visited = new HashSet<>();
 		while (node.isObject() && node.has("__ref")) {
-			String reference = text(node.path("__ref"));
-			if (reference == null || visited.size() >= 8 || !visited.add(reference) || !payload.has(reference))
+			String reference = text(node.path("__ref")).orElseThrow(() -> new AutomaticApplyException.Hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED));
+			if (visited.size() >= 8 || !visited.add(reference) || !payload.has(reference))
 				hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
 			node = payload.path(reference);
 		}
@@ -209,7 +190,6 @@ public class MenuUpdateEvidencePolicy {
 		try { return mapper.readTree(value == null ? "null" : value); }
 		catch (RuntimeException malformed) { throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.INVALID_JSON); }
 	}
-	private String text(JsonNode node) { return node.isString() || node.isIntegralNumber() ? node.asString() : null; }
-	private String compact(String value) { return Normalizer.normalize(value, Normalizer.Form.NFKC).replaceAll("\\s+", "").toLowerCase(Locale.ROOT); }
+	private Optional<String> text(JsonNode node) { return node.isString() || node.isIntegralNumber() ? Optional.of(node.asString()) : Optional.empty(); }
 	private void hold(AutomaticApplyException.Reason reason) { throw new AutomaticApplyException.Hold(reason); }
 }

@@ -18,6 +18,7 @@ import sweetgirl.dataops.serving.code.ServingErrorCode;
 import sweetgirl.dataops.serving.dto.MatchedStore;
 import sweetgirl.dataops.serving.dto.UserContributedMenu;
 import sweetgirl.dataops.serving.exception.ServingException;
+import sweetgirl.dataops.snapshot.concurrency.StoreObservationBarrier;
 import sweetgirl.dataops.sync.dto.response.SeedResultResponse;
 import sweetgirl.dataops.sync.entity.StoreSyncState;
 import sweetgirl.dataops.sync.enums.SyncSource;
@@ -37,6 +38,7 @@ public class SyncSeedService {
 	private final ObjectProvider<ServingReader> servingReaderProvider;
 	private final StoreSyncStateRepository storeSyncStateRepository;
 	private final StoreFieldProvenanceRepository storeFieldProvenanceRepository;
+	private final StoreObservationBarrier observationBarrier;
 
 	@Transactional
 	public SeedResultResponse seed() {
@@ -72,6 +74,9 @@ public class SyncSeedService {
 
 	private long backfillUserContributedMenus(ServingReader servingReader) {
 		List<UserContributedMenu> userMenus = servingReader.findUserContributedMenus();
+		// USER 출처가 커밋될 때까지 같은 가게의 자동 승인과 관측을 막는다.
+		userMenus.stream().map(UserContributedMenu::storeId).distinct().sorted()
+			.forEach(observationBarrier::lockObservation);
 		List<StoreFieldProvenance> provenances = userMenus.stream()
 			.map(menu -> StoreFieldProvenance.builder()
 				.storeId(menu.storeId())

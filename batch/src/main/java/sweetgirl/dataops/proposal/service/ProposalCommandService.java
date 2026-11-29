@@ -457,19 +457,8 @@ public class ProposalCommandService {
 			return new ApplyOutcome("menu." + result.menuId(), note);
 		}
 		Matcher price = MENU_PRICE_TARGET.matcher(target);
-		if (price.matches()) {
-			Integer expectedPrice = oldValue.isNumber() ? oldValue.asInt() : null;
-			if (priceRevision != null) {
-				if (!exactManifest || priceRevision.menuId() != Long.parseLong(price.group(1)))
-					throw new ProposalException(ProposalErrorCode.SERVING_VALUE_DRIFTED, target);
-				return requireApplied(target, servingWriter.updateMenuPrice(priceRevision, storeId, verifiedExternalId,
-					expectedPrice, newValue.asInt()), target);
-			}
-			if (exactManifest) return requireApplied(target,servingWriter.updateMenuPrice(
-				Long.parseLong(price.group(1)),storeId,verifiedExternalId,expectedPrice,newValue.asInt()),target);
-			return requireApplied(target, servingWriter.updateMenuPrice(
-				Long.parseLong(price.group(1)), expectedPrice, newValue.asInt()), target);
-		}
+		if (price.matches()) return applyMenuPrice(servingWriter, proposal, Long.parseLong(price.group(1)),
+			oldValue, newValue, verifiedExternalId, priceRevision);
 		Matcher description = MENU_DESCRIPTION_TARGET.matcher(target);
 		if (description.matches()) {
 			if (exactManifest) return requireApplied(target,servingWriter.updateMenuDescription(
@@ -501,6 +490,22 @@ public class ProposalCommandService {
 				"menu." + removed.group(1));
 		}
 		throw new ProposalException(ProposalErrorCode.PROPOSAL_TARGET_UNSUPPORTED, target);
+	}
+
+	private ApplyOutcome applyMenuPrice(ServingWriter servingWriter, ChangeProposal proposal, long menuId,
+			JsonNode oldValue, JsonNode newValue, String verifiedExternalId,
+			sweetgirl.dataops.serving.dto.MenuPriceRevision revision) {
+		String target = proposal.getTarget();
+		Integer expectedPrice = oldValue.isNumber() ? oldValue.asInt() : null;
+		if (revision != null) {
+			if (verifiedExternalId == null || revision.menuId() != menuId)
+				throw new ProposalException(ProposalErrorCode.SERVING_VALUE_DRIFTED, target);
+			return requireApplied(target, servingWriter.updateMenuPrice(revision, proposal.getStoreId(), verifiedExternalId,
+				expectedPrice, newValue.asInt()), target);
+		}
+		if (verifiedExternalId != null) return requireApplied(target, servingWriter.updateMenuPrice(
+			menuId, proposal.getStoreId(), verifiedExternalId, expectedPrice, newValue.asInt()), target);
+		return requireApplied(target, servingWriter.updateMenuPrice(menuId, expectedPrice, newValue.asInt()), target);
 	}
 
 	/**

@@ -150,6 +150,17 @@ class PriceSourceEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'cloud capture'):
             adoption.validate_bundle(value)
 
+    def test_description_only_mixed_sets_are_rejected_but_pairing_and_dessert_sets_are_not(self):
+        for description in ('마카롱 2개 + 아메리카노', '아메리카노, 도넛', '도넛/쥬스', '마카롱 & 쉐이크', '도넛 콤보 아이스티'):
+            value = bundle()
+            value['historicalSnapshots'][0]['raw']['menu1']['desc'] = description
+            with self.subTest(description=description), self.assertRaisesRegex(ValueError, 'MIXED_MENU_SET_REVIEW_REQUIRED'):
+                adoption.validate_bundle(value)
+        for description in ('마카롱, 커피 쿠키', '마카롱 + 아메리카노 추천', '라떼와 어울리는 마카롱', '마카롱 + 쿠키'):
+            value = bundle()
+            value['historicalSnapshots'][0]['raw']['menu1']['desc'] = description
+            self.assertEqual(len(adoption.validate_bundle(value)), 2)
+
 
 @unittest.skipUnless(os.environ.get('DATAOPS_PRICE_SOURCE_TEST_DSN'), 'dedicated localhost PostgreSQL required')
 class PriceSourcePostgresTest(unittest.TestCase):
@@ -211,6 +222,7 @@ class PriceSourcePostgresTest(unittest.TestCase):
 
     def assert_no_policy_writes(self):
         self.assertEqual(self.scalar('SELECT count(*) FROM menu_price_update_source'), 0)
+        self.assertEqual(self.scalar('SELECT count(*) FROM menu_price_source_evidence'), 0)
         self.assertEqual(self.scalar('SELECT count(*) FROM store_field_provenance'), 0)
         self.assertEqual(self.scalar('SELECT sum(price) FROM menu'), 6600)
         self.assertEqual(str(self.scalar('SELECT next_due_at FROM store_sync_state')), '2030-01-01 00:00:00')
@@ -226,10 +238,22 @@ class PriceSourcePostgresTest(unittest.TestCase):
         self.assertEqual(result['latest_prices'], {7: 3500, 8: 3500})
         self.assertEqual(self.register()['already_registered'], 2)
         self.assertEqual(self.scalar('SELECT count(*) FROM menu_price_update_source'), 2)
+        self.assertEqual(self.scalar('SELECT count(*) FROM menu_price_source_evidence'), 1)
+        self.assertEqual(self.scalar("SELECT count(*) FROM menu_price_update_source WHERE evidence ? 'bundle'"), 0)
         self.assertEqual(self.scalar('SELECT count(*) FROM store_field_provenance'), 0)
         self.assertEqual(self.scalar('SELECT sum(price) FROM menu'), 6600)
         self.assertEqual(self.scalar('SELECT count(*) FROM menu WHERE created_at=updated_at'), 2)
         self.assertEqual(str(self.scalar('SELECT next_due_at FROM store_sync_state')), '2030-01-01 00:00:00')
+
+    def test_an_already_classified_menu_can_register_with_the_reviewed_current_revision(self):
+        self.mutate("UPDATE menu SET created_at=created_at-interval '1 day'")
+        self.assertEqual(self.register()['registered'], 2)
+
+    def test_different_evidence_cannot_reuse_an_existing_digest(self):
+        self.register()
+        self.mutate("UPDATE menu_price_source_evidence SET bundle='{}'")
+        with self.assertRaisesRegex(ValueError, 'evidence bundle differs'):
+            self.register()
 
     def test_explicit_schedule_only_moves_due_after_all_registration_checks(self):
         self.register(schedule=True)

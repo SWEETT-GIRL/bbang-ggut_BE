@@ -41,6 +41,7 @@ public abstract class AutomaticApplyException extends CustomException {
 		POLICY_CHANGED,
 		PROPOSAL_MISSING,
 		PROTECTED_SOURCE,
+		SERVING_READER_UNAVAILABLE,
 		SOURCE_CONFLICT,
 		SOURCE_UNKNOWN,
 		SOURCE_UNSUPPORTED,

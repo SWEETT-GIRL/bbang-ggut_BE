@@ -42,9 +42,10 @@ class MenuPriceUpdateSourcePostgresTest {
 	private JdbcTemplate jdbc;
 	private String schema;
 	private JsonNode fixture;
-	private MenuPriceUpdateSourceGate gate;
+	private MenuPriceUpdateSourceQueryService gate;
 	private ServingWriter writer;
 	private AutomaticApplyPolicy policy;
+	private ObjectProvider<ServingReader> readers;
 	private static final LocalDateTime BASELINE = LocalDateTime.parse("2026-07-21T13:06:33.838718");
 
 	@BeforeEach
@@ -57,6 +58,7 @@ class MenuPriceUpdateSourcePostgresTest {
 		DriverManagerDataSource source = new DriverManagerDataSource(base + "?currentSchema=" + schema, "postgres", "");
 		jdbc = new JdbcTemplate(source);
 		jdbc.execute(Files.readString(Path.of("src/main/resources/db/dataops-migration/V20261129060000__menu_price_update_source.sql")));
+		jdbc.update("INSERT INTO menu_price_source_evidence(bundle_sha256,bundle) VALUES(?, '{}'::jsonb)", "a".repeat(64));
 		jdbc.execute("CREATE TABLE store(id bigint PRIMARY KEY,naver_place_id text,status text)");
 		jdbc.execute("CREATE TABLE menu(id bigint PRIMARY KEY,store_id bigint,name text,price int,description text,updated_at timestamp,deleted_at timestamp,created_by_member_id bigint)");
 		fixture = mapper.readTree(Files.readString(Path.of("src/test/resources/dataops/menu-update-source-evidence.json")));
@@ -66,9 +68,9 @@ class MenuPriceUpdateSourcePostgresTest {
 				menu.path("menuId").asLong(), menu.path("name").asString(), menu.path("price").asInt(),
 				menu.path("description").asString(null), BASELINE);
 		}
-		ObjectProvider<ServingReader> readers = mock(ObjectProvider.class);
+		readers = mock(ObjectProvider.class);
 		when(readers.getIfAvailable()).thenReturn(new ServingReader(jdbc));
-		gate = new MenuPriceUpdateSourceGate(source, readers, new MenuUpdateEvidencePolicy(mapper));
+		gate = new MenuPriceUpdateSourceQueryService(source, readers, new MenuUpdateEvidencePolicy(mapper));
 		writer = new ServingWriter(jdbc);
 		policy = new AutomaticApplyPolicy(mapper);
 	}
@@ -102,9 +104,9 @@ class MenuPriceUpdateSourcePostgresTest {
 			menu.path("name").asString(), menu.path("price").asInt(), BASELINE, "a".repeat(64), "{}");
 	}
 
-	private MenuPriceUpdateSourceGate.Verification verify(String key, JsonNode payload, Map<String, ProvenanceSource> sources) {
+	private MenuPriceUpdateSourceQueryService.Verification verify(String key, JsonNode payload, Map<String, ProvenanceSource> sources) {
 		AutomaticCandidate candidate = candidate(key);
-		MenuPriceUpdateSourceGate.Verification verification = gate.verify(capture(payload), candidate, sources);
+		MenuPriceUpdateSourceQueryService.Verification verification = gate.verify(capture(payload), candidate, sources);
 		policy.verify(proposal(candidate), candidate, 1001L, sources, verification.registeredPriceBaseline());
 		return verification;
 	}
@@ -117,7 +119,7 @@ class MenuPriceUpdateSourcePostgresTest {
 		Map<String, String> results = new LinkedHashMap<>();
 		for (String key : List.of("chocolateMacaron", "blueberryMacaron", "berry", "coffeeSet")) {
 			try {
-				MenuPriceUpdateSourceGate.Verification verification = verify(key, payload, Map.of());
+				MenuPriceUpdateSourceQueryService.Verification verification = verify(key, payload, Map.of());
 				assertThat(verification.registeredPriceBaseline()).isTrue();
 				int changed = writer.updateMenuPrice(verification.revision(), 1001L, fixture.path("externalId").asString(), 3300, 3500);
 				assertThat(changed).isEqualTo(1);
@@ -129,15 +131,29 @@ class MenuPriceUpdateSourcePostgresTest {
 		assertThat(jdbc.queryForList("SELECT price FROM menu ORDER BY id", Integer.class)).containsExactly(4500, 3500, 3500, 6800);
 	}
 
-	@Test void first_update_requires_registered_revision_and_protects_existing_authority() {
+	@Test void classification_or_description_changes_do_not_invalidate_the_price_binding() {
 		register("chocolateMacaron");
 		for (ProvenanceSource protectedSource : List.of(ProvenanceSource.ADMIN, ProvenanceSource.USER, ProvenanceSource.NAVER)) {
 			assertThatThrownBy(() -> verify("chocolateMacaron", fixture.path("payload"), Map.of("menu.2002.price", protectedSource)))
 				.hasMessage(protectedSource == ProvenanceSource.NAVER ? "SOURCE_CONFLICT" : "PROTECTED_SOURCE");
 		}
-		jdbc.update("UPDATE menu SET updated_at=updated_at+interval '1 second' WHERE id=2002");
+		jdbc.update("UPDATE menu SET description='설명 수정',updated_at=updated_at+interval '1 second' WHERE id=2002");
+		MenuPriceUpdateSourceQueryService.Verification verified = verify("chocolateMacaron", fixture.path("payload"), Map.of());
+		assertThat(verified.registeredPriceBaseline()).isTrue();
+		assertThat(writer.updateMenuPrice(verified.revision(), 1001L, fixture.path("externalId").asString(), 3300, 3500)).isEqualTo(1);
+	}
+
+	@Test void a_changed_baseline_price_still_requires_review() {
+		register("chocolateMacaron");
+		jdbc.update("UPDATE menu SET price=3400,updated_at=now() WHERE id=2002");
 		assertThatThrownBy(() -> verify("chocolateMacaron", fixture.path("payload"), Map.of())).hasMessage("CANDIDATE_CONFLICT");
-		assertThat(jdbc.queryForObject("SELECT price FROM menu WHERE id=2002", Integer.class)).isEqualTo(3300);
+	}
+
+	@Test void even_a_non_price_change_after_verification_blocks_the_stale_write() {
+		register("chocolateMacaron");
+		MenuPriceUpdateSourceQueryService.Verification verified = verify("chocolateMacaron", fixture.path("payload"), Map.of());
+		jdbc.update("UPDATE menu SET description='설명 수정',updated_at=updated_at+interval '1 second' WHERE id=2002");
+		assertThat(writer.updateMenuPrice(verified.revision(), 1001L, fixture.path("externalId").asString(), 3300, 3500)).isZero();
 	}
 
 	@Test void registered_external_menu_id_is_checked_even_after_price_provenance_exists() {
@@ -162,7 +178,7 @@ class MenuPriceUpdateSourcePostgresTest {
 		((ObjectNode) next.path("PlaceDetail_BaeminMenu:1147492330")).put("price", "3700");
 		AutomaticCandidate candidate = new AutomaticCandidate(2002L, "menu.2002.price", "3500", "3700", ProvenanceSource.BAEMIN);
 		Map<String, ProvenanceSource> appliedSource = Map.of("menu.2002.price", ProvenanceSource.BAEMIN);
-		MenuPriceUpdateSourceGate.Verification verified = gate.verify(capture(next), candidate, appliedSource);
+		MenuPriceUpdateSourceQueryService.Verification verified = gate.verify(capture(next), candidate, appliedSource);
 		assertThat(verified.registeredPriceBaseline()).isFalse();
 		policy.verify(proposal(candidate), candidate, 1001L, appliedSource, verified.registeredPriceBaseline());
 		assertThat(writer.updateMenuPrice(verified.revision(), 1001L, fixture.path("externalId").asString(), 3500, 3700)).isEqualTo(1);
@@ -176,6 +192,11 @@ class MenuPriceUpdateSourcePostgresTest {
 		assertThatThrownBy(() -> gate.verify(capture(fixture.path("payload")), naver, Map.of())).hasMessage("SOURCE_CONFLICT");
 	}
 
+	@Test void missing_reader_configuration_is_distinct_from_unknown_provenance() {
+		when(readers.getIfAvailable()).thenReturn(null);
+		assertThatThrownBy(() -> verify("chocolateMacaron", fixture.path("payload"), Map.of())).hasMessage("SERVING_READER_UNAVAILABLE");
+	}
+
 	@Test void an_operating_menu_with_the_same_reconcile_key_is_ambiguous() {
 		register("chocolateMacaron");
 		jdbc.update("INSERT INTO menu(id,store_id,name,price,updated_at) VALUES(2999,1001,?,3300,?)",
@@ -185,14 +206,14 @@ class MenuPriceUpdateSourcePostgresTest {
 
 	@Test void rename_after_validation_cannot_receive_the_price_of_the_old_menu() {
 		register("chocolateMacaron");
-		MenuPriceUpdateSourceGate.Verification verified = verify("chocolateMacaron", fixture.path("payload"), Map.of());
+		MenuPriceUpdateSourceQueryService.Verification verified = verify("chocolateMacaron", fixture.path("payload"), Map.of());
 		jdbc.update("UPDATE menu SET name='다른 메뉴' WHERE id=2002");
 		assertThat(writer.updateMenuPrice(verified.revision(), 1001L, fixture.path("externalId").asString(), 3300, 3500)).isZero();
 	}
 
 	@Test void simultaneous_writers_update_the_verified_revision_only_once() throws Exception {
 		register("chocolateMacaron");
-		MenuPriceUpdateSourceGate.Verification verified = verify("chocolateMacaron", fixture.path("payload"), Map.of());
+		MenuPriceUpdateSourceQueryService.Verification verified = verify("chocolateMacaron", fixture.path("payload"), Map.of());
 		CountDownLatch start = new CountDownLatch(1);
 		java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {

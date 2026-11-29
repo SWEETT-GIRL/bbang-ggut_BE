@@ -16,15 +16,15 @@ from psycopg2.extensions import TRANSACTION_STATUS_IDLE
 
 import local_db
 from cloud_runtime import serving_connect
+from menu_composition import TERMS, DRINKS, DESSERTS, mixed_set
 
 
 POLICY = 'BAEMIN_PRICE_UPDATE_SOURCE'
 MAX_PRICE = 2_147_483_647
-DESSERT_WORDS = ('마카롱', '마들렌', '휘낭시에', '쿠키', '도넛', '빵', '베이글', '브라우니', '스콘',
-                 '케이크', '케익', '타르트', '크루아상', '크로와상', '바게트', '버터바', '테린느', '판나코타')
-BEVERAGE_WORDS = re.compile(r'라떼|라테|아메리카노|카푸치노|에스프레소|스무디|에이드|주스|쥬스|쉐이크|프라페|슈페너|슈패너|밀크티|아이스티', re.I)
-MIXED_MENU = re.compile(r'[+&/]|세트|콤보|혼합|음료포함|음료 포함', re.I)
-BEVERAGE_GROUP = re.compile(r'coffee|beverage|drink|latte|커피|음료|라떼|에이드|스무디|주스|프라페|쉐이크|^tea$|^티$|^차$', re.I)
+DESSERT_WORDS = DESSERTS
+BEVERAGE_WORDS = re.compile('|'.join(map(re.escape, DRINKS)), re.I)
+MIXED_MENU = re.compile(TERMS['registrationMixedName'], re.I)
+BEVERAGE_GROUP = re.compile(TERMS['beverageGroup'], re.I)
 
 
 def require(condition, message):
@@ -132,6 +132,8 @@ def verify_entry(raw, external_id, entry, *, historical):
         if name_key(menu['name']) == key:
             require(menu['id'] == selected['id'] and menu['menuId'] == selected['menuId'],
                     'same name belongs to another source menu identity')
+    require(not mixed_set(entry['name'], selected.get('desc'), groups.get(entry['sourceMenuId'], [])),
+            'MIXED_MENU_SET_REVIEW_REQUIRED: mixed set cannot adopt price source')
     require(not MIXED_MENU.search(entry['name']) and not BEVERAGE_WORDS.search(entry['name'])
             and any(word in entry['name'] for word in DESSERT_WORDS), 'drink, mixed set, or unclassified menu cannot adopt price source')
     require(not any(BEVERAGE_GROUP.search(group) for group in groups.get(entry['sourceMenuId'], [])),
@@ -239,24 +241,29 @@ def register(dataops, serving, bundle, digest, *, execute=False, schedule_refres
             cursor.execute("SELECT EXISTS(SELECT 1 FROM change_proposal WHERE store_id=%s AND status IN ('APPLYING','UNKNOWN')) AS pending", (store_id,))
             require(not cursor.fetchone()['pending'], 'store has an applying or unknown proposal')
             latest_prices = verify_latest(cursor, bundle, entries)
+            cursor.execute('INSERT INTO menu_price_source_evidence(bundle_sha256,bundle) VALUES(%s,%s) '
+                           'ON CONFLICT(bundle_sha256) DO NOTHING', (digest, Json(bundle)))
+            cursor.execute('SELECT bundle=%s AS matches FROM menu_price_source_evidence WHERE bundle_sha256=%s',
+                           (Json(bundle), digest))
+            require(cursor.fetchone()['matches'], 'existing evidence bundle differs from reviewed evidence')
             for entry in sorted(entries, key=lambda value: value['menuId']):
                 menu_id = entry['menuId']
                 cursor.execute('SELECT field,source FROM store_field_provenance WHERE store_id=%s AND field=ANY(%s) FOR UPDATE NOWAIT',
                                (store_id, [f'menu.{menu_id}', f'menu.{menu_id}.price']))
                 require(not cursor.fetchall(), 'existing whole-menu or price provenance must not be overwritten')
-                reader.execute('SELECT m.store_id,m.name,m.price,m.created_at,m.updated_at,m.created_by_member_id,m.deleted_at,s.naver_place_id,s.status '
+                reader.execute('SELECT m.store_id,m.name,m.price,m.updated_at,m.created_by_member_id,m.deleted_at,s.naver_place_id,s.status '
                                'FROM public.menu m JOIN public.store s ON s.id=m.store_id WHERE m.id=%s', (menu_id,))
                 current = reader.fetchone()
                 require(current is not None and current['store_id'] == store_id and current['naver_place_id'] == bundle['externalId']
                         and current['status'] == 'ACTIVE', 'serving menu/store identity changed')
                 require(current['created_by_member_id'] is None and current['deleted_at'] is None, 'user or deleted menu is protected')
                 require(current['name'] == entry['name'] and current['price'] == entry['baselinePrice']
-                        and current['updated_at'] == revision(entry['servingUpdatedAt'])
-                        and current['created_at'] == current['updated_at'], 'serving baseline or untouched revision changed')
+                        and current['updated_at'] == revision(entry['servingUpdatedAt']), 'serving baseline or reviewed revision changed')
                 reader.execute('SELECT id,name FROM public.menu WHERE store_id=%s AND deleted_at IS NULL AND id<>%s', (store_id, menu_id))
                 require(not any(name_key(other['name']) == name_key(entry['name']) for other in reader.fetchall()),
                         'serving menu name is ambiguous')
-                evidence = {'policy': POLICY, 'bundle': bundle, 'entry': entry, 'latestPrice': latest_prices[menu_id]}
+                evidence = {'policy': POLICY, 'entry': entry, 'latestPrice': latest_prices[menu_id],
+                            'latestSnapshot': bundle['latestSnapshot']}
                 cursor.execute('SELECT * FROM menu_price_update_source WHERE store_id=%s AND menu_id=%s FOR UPDATE NOWAIT', (store_id, menu_id))
                 existing = cursor.fetchone()
                 if existing:

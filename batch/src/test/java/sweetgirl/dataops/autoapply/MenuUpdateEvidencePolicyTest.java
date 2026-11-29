@@ -133,11 +133,22 @@ class MenuUpdateEvidencePolicyTest {
 	}
 
 	@Test
-	void 기존_음료는_출처_미등록이어도_음료_사유로_보류한다() {
-		assertHold(payload("썸타는 베리(ONLY ICE)", "Have a Tasty Spring", "딸기 크림 슈페너"),
-			"썸타는 베리(ONLY ICE)", null, "MENU_BEVERAGE_REVIEW_REQUIRED");
+	void 기존_음료는_이름과_그룹으로_판정하고_신규용_설명_추론을_적용하지_않는다() {
+		ObjectNode existing = payload("시그니처", "디저트", "어울리는 음료는 라떼");
+		assertThatCode(() -> policy.verify(price("3500"), existing, "123", "시그니처", null)).doesNotThrowAnyException();
 		assertHold(payload("아메리카노", "COFFEE", ""), "아메리카노", "vendor-menu-1", "MENU_BEVERAGE_REVIEW_REQUIRED");
 		assertHold(payload("포케", "식사", ""), "포케", null, "MENU_POLICY_REVIEW_REQUIRED");
+	}
+
+	@Test
+	void 이름에_세트가_없어도_명시적인_빵과_음료_구성은_보류한다() {
+		for (String description : List.of("마카롱 2개 + 아메리카노", "아메리카노, 도넛", "도넛/쥬스", "마카롱 & 쉐이크", "도넛 콤보 아이스티")) {
+			assertHold(payload("초코마카롱", "마카롱", description), "초코마카롱", "vendor-menu-1", "MIXED_MENU_SET_REVIEW_REQUIRED");
+		}
+		for (String description : List.of("마카롱, 커피 쿠키", "마카롱 + 아메리카노 추천", "라떼와 어울리는 마카롱", "마카롱 + 쿠키")) {
+			ObjectNode dessert = payload("초코마카롱", "마카롱", description);
+			assertThatCode(() -> policy.verify(price("3500"), dessert, "123", "초코마카롱", "vendor-menu-1")).doesNotThrowAnyException();
+		}
 	}
 
 	@Test

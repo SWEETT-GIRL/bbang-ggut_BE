@@ -1,6 +1,5 @@
 package sweetgirl.dataops.autoapply;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -13,6 +12,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import sweetgirl.dataops.reconcile.enums.ProvenanceSource;
 import sweetgirl.dataops.reconcile.service.ReconcileService;
@@ -21,14 +21,15 @@ import sweetgirl.dataops.serving.client.ServingReader.MenuUpdateState;
 import sweetgirl.dataops.serving.dto.MenuPriceRevision;
 
 @Service
+@Transactional(readOnly = true)
 @ConditionalOnProperty(name = "dataops.auto-apply.enabled", havingValue = "true")
-public class MenuPriceUpdateSourceGate {
+public class MenuPriceUpdateSourceQueryService {
 	private static final Pattern TARGET = Pattern.compile("menu\\.(\\d+)\\.(price|description)");
 	private final JdbcTemplate jdbc;
 	private final ObjectProvider<ServingReader> readers;
 	private final MenuUpdateEvidencePolicy evidencePolicy;
 
-	public MenuPriceUpdateSourceGate(DataSource dataSource, ObjectProvider<ServingReader> readers,
+	public MenuPriceUpdateSourceQueryService(DataSource dataSource, ObjectProvider<ServingReader> readers,
 			MenuUpdateEvidencePolicy evidencePolicy) {
 		this.jdbc = new JdbcTemplate(dataSource);
 		this.readers = readers;
@@ -39,8 +40,7 @@ public class MenuPriceUpdateSourceGate {
 		static Verification ordinary() { return new Verification(false, null); }
 	}
 
-	private record Registration(String externalId, String sourceMenuId, String menuName, int baselinePrice,
-			LocalDateTime baselineUpdatedAt) {}
+	private record Registration(String externalId, String sourceMenuId, String menuName, int baselinePrice) {}
 
 	public Verification verify(AutomaticApplyQueryService.CaptureResponseDto capture, AutomaticCandidate candidate,
 			Map<String, ProvenanceSource> sources) {
@@ -54,7 +54,7 @@ public class MenuPriceUpdateSourceGate {
 			return Verification.ordinary();
 		}
 		ServingReader reader = readers.getIfAvailable();
-		if (reader == null) throw hold(AutomaticApplyException.Reason.SOURCE_UNKNOWN);
+		if (reader == null) throw hold(AutomaticApplyException.Reason.SERVING_READER_UNAVAILABLE);
 		List<MenuUpdateState> menus = reader.findMenuUpdateStates(capture.request().storeId());
 		MenuUpdateState current = menus.stream().filter(menu -> menu.menuId() == menuId).findFirst()
 			.orElseThrow(() -> hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT));
@@ -68,19 +68,17 @@ public class MenuPriceUpdateSourceGate {
 			registration.map(Registration::sourceMenuId).orElse(null));
 		if (!target.group(2).equals("price")) return Verification.ordinary();
 		boolean unattributed = !sources.containsKey(candidate.target()) && !sources.containsKey("menu." + menuId);
-		boolean bootstrap = unattributed && registration.filter(binding -> Objects.equals(current.price(), binding.baselinePrice())
-			&& Objects.equals(current.updatedAt(), binding.baselineUpdatedAt())).isPresent();
-		// 출처가 없는 첫 반영은 등록 당시 가격뿐 아니라 행 수정 시각까지 일치해야 한다.
+		boolean bootstrap = unattributed && registration.filter(binding -> Objects.equals(current.price(), binding.baselinePrice())).isPresent();
+		// 분류·설명 수정은 등록을 무효화하지 않는다. 현재 revision은 승인 재검증과 최종 UPDATE에서 비교한다.
 		if (unattributed && registration.isPresent() && !bootstrap)
 			throw hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT);
 		return new Verification(bootstrap, new MenuPriceRevision(menuId, current.name(), current.updatedAt()));
 	}
 
 	private Optional<Registration> findRegistration(long storeId, long menuId) {
-		return jdbc.query("SELECT external_id,source_menu_id,menu_name,baseline_price,baseline_updated_at "
+		return jdbc.query("SELECT external_id,source_menu_id,menu_name,baseline_price "
 			+ "FROM menu_price_update_source WHERE store_id=? AND menu_id=? AND source='BAEMIN'",
-			(row, index) -> new Registration(row.getString(1), row.getString(2), row.getString(3), row.getInt(4),
-				row.getObject(5, LocalDateTime.class)), storeId, menuId).stream().findFirst();
+			(row, index) -> new Registration(row.getString(1), row.getString(2), row.getString(3), row.getInt(4)), storeId, menuId).stream().findFirst();
 	}
 
 	private static AutomaticApplyException.Hold hold(AutomaticApplyException.Reason reason) {

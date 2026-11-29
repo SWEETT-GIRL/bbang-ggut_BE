@@ -21,6 +21,7 @@ import sweetgirl.dataops.serving.client.ServingReader;
 import sweetgirl.dataops.serving.dto.MatchedStore;
 import sweetgirl.dataops.serving.dto.UserContributedMenu;
 import sweetgirl.dataops.serving.exception.ServingException;
+import sweetgirl.dataops.snapshot.concurrency.StoreObservationBarrier;
 import sweetgirl.dataops.sync.dto.response.SeedResultResponse;
 import sweetgirl.dataops.sync.entity.StoreSyncState;
 import sweetgirl.dataops.sync.enums.SyncSource;
@@ -37,6 +38,8 @@ class SyncSeedServiceTest {
 	private StoreSyncStateRepository storeSyncStateRepository;
 	@Mock
 	private StoreFieldProvenanceRepository storeFieldProvenanceRepository;
+	@Mock
+	private StoreObservationBarrier observationBarrier;
 
 	@InjectMocks
 	private SyncSeedService syncSeedService;
