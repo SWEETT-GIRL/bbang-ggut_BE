@@ -79,8 +79,6 @@ class MenuImageSyncPostgresTest {
 		jdbc.execute("CREATE TABLE bread_record_photo(aws_key text)");
 		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V20261130110000__create_menu_image_sync.sql"))
 			.execute(source);
-		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/V20261130120000__extend_image_sync_to_store.sql")).execute(source);
 		jdbc.update("INSERT INTO store VALUES(1,'123','ACTIVE')");
 		jdbc.update("INSERT INTO menu VALUES(10,1,'소금빵',null,null)");
 		DataSourceTransactionManager manager = new DataSourceTransactionManager(source);
