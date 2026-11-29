@@ -26,7 +26,7 @@ def prepare_image_tables():
     fixture_columns = '''id bigserial PRIMARY KEY, name text, mime_type text, aws_key text, source_url text,
         display_order integer, processing_status text, resized_key_320 text, resized_key_640 text,
         resized_key_1024 text, created_at timestamp, updated_at timestamp'''
-    migration = baseline.ROOT / 'core/src/main/resources/db/migration/V20261130110000__create_menu_image_sync.sql'
+    migrations = baseline.ROOT / 'core/src/main/resources/db/migration'
     with closing(baseline.connect('soboro')) as connection, connection, connection.cursor() as cursor:
         cursor.execute(f'''CREATE TABLE IF NOT EXISTS menu_image_file (
             menu_id bigint REFERENCES menu(id) ON DELETE CASCADE, {fixture_columns})''')
@@ -35,7 +35,11 @@ def prepare_image_tables():
         cursor.execute('CREATE TABLE IF NOT EXISTS bread_record_photo (aws_key text)')
         cursor.execute("SELECT to_regclass('public.menu_image_sync_request')")
         if cursor.fetchone()[0] is None:
-            cursor.execute(migration.read_text())
+            cursor.execute((migrations / 'V20261130110000__create_menu_image_sync.sql').read_text())
+        cursor.execute("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' "
+                       "AND table_name='menu_image_sync_request' AND column_name='dispatch_generation')")
+        if not cursor.fetchone()[0]:
+            cursor.execute((migrations / 'V20261130150000__image_sync_dispatch.sql').read_text())
         cursor.execute('''INSERT INTO store_image_file(store_id,aws_key,source_url,display_order,processing_status)
             VALUES(%s,%s,%s,0,'DONE')''', (FAILED_STORE, OLD_KEY, IMAGE_HOST + 'old.jpg'))
 

@@ -68,4 +68,13 @@ class MenuImageSyncSchedulerTest {
 				verifyNoInteractions(repository, worker);
 			});
 	}
+
+	@Test
+	void kafkaTransportDoesNotAlsoStartTheDatabaseWorker() {
+		context.withPropertyValues("dataops.image-sync.worker.enabled=true", "dataops.image-sync.transport=kafka")
+			.run(result -> {
+				assertThat(result).doesNotHaveBean(MenuImageSyncScheduler.class);
+				verifyNoInteractions(repository, worker);
+			});
+	}
 }

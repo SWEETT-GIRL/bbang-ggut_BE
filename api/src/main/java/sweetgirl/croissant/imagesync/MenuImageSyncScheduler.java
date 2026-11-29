@@ -18,6 +18,7 @@ import sweetgirl.croissant.imagesync.service.ImageSyncWorker;
 @Component
 @Slf4j
 @ConditionalOnProperty(name = "dataops.image-sync.worker.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "dataops.image-sync.transport", havingValue = "db", matchIfMissing = true)
 public class MenuImageSyncScheduler {
 	private final ImageSyncRepository repository;
 	private final ImageSyncWorker worker;

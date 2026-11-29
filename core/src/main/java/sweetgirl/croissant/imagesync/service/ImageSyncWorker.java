@@ -8,6 +8,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +25,7 @@ import sweetgirl.croissant.imagesync.exception.ImageSyncException;
 import sweetgirl.croissant.imagesync.repository.ImageAssetRepository;
 import sweetgirl.croissant.imagesync.repository.ImageAssetRepository.Asset;
 import sweetgirl.croissant.imagesync.repository.ImageSyncRepository;
+import sweetgirl.croissant.imagesync.repository.ImageSyncRepository.Dispatch;
 
 @Slf4j
 @Service
@@ -37,37 +39,54 @@ public class ImageSyncWorker {
 	private final S3KeyReferenceJdbcRepository references;
 
 	public void runOnce(UUID requestId) {
+		runLocked(requestId, () -> true);
+	}
+
+	// false는 잠금 경합을 뜻한다. 오래된 처리 차수는 건너뛴다.
+	public boolean runDispatched(Dispatch dispatch) {
+		return runLocked(dispatch.requestId(), () -> requests.due(dispatch));
+	}
+
+	private boolean runLocked(UUID requestId, BooleanSupplier eligible) {
 		// 프로세스 종료 시 자동 해제된다. 업로드 중 DB 트랜잭션은 유지하지 않는다.
-		jdbc.execute((ConnectionCallback<Void>)connection -> {
+		return Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>)connection -> {
 			long lockId = requestId.getMostSignificantBits() ^ requestId.getLeastSignificantBits();
 			try (PreparedStatement lock = connection.prepareStatement("SELECT pg_try_advisory_lock(?)")) {
 				lock.setLong(1, lockId);
 				try (ResultSet result = lock.executeQuery()) {
 					result.next();
 					if (!result.getBoolean(1)) {
-						return null;
+						return false;
 					}
 				}
 			}
 			try {
-				process(requestId);
-			} catch (ImageSyncException.PermanentFailure changed) {
-				assets.hold(requests.request(requestId), changed.getMessage());
-			} catch (RuntimeException failure) {
-				ImageSyncResponseDto current = requests.response(requestId);
-				String state = List.of("CLEANUP", "COMPLETED", "SUPERSEDED", "HELD").contains(current.status())
-					? current.status() : "RETRY";
-				requests.state(requestId, state,
-					List.of("HELD", "SUPERSEDED").contains(state) ? current.reason() : "PROCESSING_RETRY", 60);
-				log.warn("이미지 재시도 예약 requestId={}", requestId, failure);
+				if (eligible.getAsBoolean()) {
+					processWithRetry(requestId);
+				}
 			} finally {
 				try (PreparedStatement unlock = connection.prepareStatement("SELECT pg_advisory_unlock(?)")) {
 					unlock.setLong(1, lockId);
 					unlock.execute();
 				}
 			}
-			return null;
-		});
+			return true;
+		}));
+	}
+
+	private void processWithRetry(UUID requestId) {
+		try {
+			process(requestId);
+		} catch (ImageSyncException.PermanentFailure changed) {
+			assets.hold(requests.request(requestId), changed.getMessage());
+		} catch (RuntimeException failure) {
+			ImageSyncResponseDto current = requests.response(requestId);
+			String state = List.of("CLEANUP", "COMPLETED", "SUPERSEDED", "HELD").contains(current.status())
+				? current.status() : "RETRY";
+			requests.state(requestId, state,
+				List.of("HELD", "SUPERSEDED").contains(state) ? current.reason() : "PROCESSING_RETRY", 60);
+			log.warn("이미지 재시도 예약 requestId={}", requestId, failure);
+		}
 	}
 
 	private void process(UUID requestId) {

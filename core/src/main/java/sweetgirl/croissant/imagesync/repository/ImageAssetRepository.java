@@ -115,11 +115,13 @@ public class ImageAssetRepository {
 					+ "WHERE aws_key=?",
 				key);
 			jdbc.update(
-				"UPDATE menu_image_sync_request SET next_attempt_at=now() WHERE request_id IN "
+				"UPDATE menu_image_sync_request SET next_attempt_at=now(),dispatch_generation=dispatch_generation+1 "
+					+ "WHERE request_id IN "
 					+ "(SELECT request_id FROM menu_image_sync_asset WHERE aws_key=?)",
 				key);
 			jdbc.update(
-				"UPDATE menu_image_sync_request SET next_attempt_at=now() WHERE request_id IN "
+				"UPDATE menu_image_sync_request SET next_attempt_at=now(),dispatch_generation=dispatch_generation+1 "
+					+ "WHERE request_id IN "
 					+ "(SELECT request_id FROM menu_image_sync_cleanup WHERE aws_key=?)",
 				key);
 			return true;
