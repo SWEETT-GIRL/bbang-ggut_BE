@@ -25,6 +25,11 @@ public class AutomaticApplyPolicy {
 
 	public void verify(ChangeProposal proposal, AutomaticCandidate candidate, long storeId,
 			Map<String, ProvenanceSource> provenance) {
+		verify(proposal, candidate, storeId, provenance, false);
+	}
+
+	public void verify(ChangeProposal proposal, AutomaticCandidate candidate, long storeId,
+			Map<String, ProvenanceSource> provenance, boolean registeredPriceBaseline) {
 		if (proposal.getStoreId() != storeId || proposal.getId() != candidate.proposalId()
 			|| !Objects.equals(proposal.getTarget(), candidate.target())
 			|| proposal.getSource() != candidate.source()
@@ -34,11 +39,12 @@ public class AutomaticApplyPolicy {
 		String note = Objects.toString(proposal.getReviewNote(), "");
 		if (note.contains("SOURCE_CONFLICT") || note.contains("PRODUCER_CONFLICT")
 			|| note.contains("다른 값을 제안")) hold(AutomaticApplyException.Reason.SOURCE_CONFLICT);
-		verifyProvenance(candidate, provenance);
+		verifyProvenance(candidate, provenance, registeredPriceBaseline);
 		verifyValue(candidate);
 	}
 
-	private void verifyProvenance(AutomaticCandidate candidate, Map<String, ProvenanceSource> provenance) {
+	private void verifyProvenance(AutomaticCandidate candidate, Map<String, ProvenanceSource> provenance,
+			boolean registeredPriceBaseline) {
 		String target = candidate.target();
 		if (candidate.source() != ProvenanceSource.NAVER && candidate.source() != ProvenanceSource.BAEMIN)
 			hold(AutomaticApplyException.Reason.SOURCE_UNSUPPORTED);
@@ -61,7 +67,8 @@ public class AutomaticApplyPolicy {
 			}
 		}
 		if (previous != null && previous != candidate.source()) hold(AutomaticApplyException.Reason.SOURCE_CONFLICT);
-		if (candidate.source() == ProvenanceSource.BAEMIN && !target.startsWith("menu.add.") && previous == null)
+		if (candidate.source() == ProvenanceSource.BAEMIN && !target.startsWith("menu.add.") && previous == null
+			&& !(registeredPriceBaseline && target.matches("menu\\.\\d+\\.price")))
 			hold(AutomaticApplyException.Reason.SOURCE_UNKNOWN);
 	}
 

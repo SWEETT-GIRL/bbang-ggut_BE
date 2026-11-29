@@ -1,0 +1,653 @@
+{
+  "version": 1,
+  "projection": "Synthetic store/menu/capture identities; four relevant product names/prices/source IDs and root/group conflicts preserved. Not a full production capture.",
+  "storeId": 1001,
+  "externalId": "900000001",
+  "captureId": "00000000-0000-4000-8000-000000000101",
+  "observedAt": "2026-11-29T09:40:29.757672+00:00",
+  "payload": {
+    "PlaceDetail_BaeminMenu:1123571112": {
+      "__typename": "PlaceDetail_BaeminMenu",
+      "id": "1123571112",
+      "menuId": "13911932_137607719",
+      "name": "[추천] 아메도넛세트",
+      "price": "7000",
+      "desc": "도넛 + 아메리카노",
+      "source": "baemin",
+      "orderType": "DELIVERY",
+      "images": []
+    },
+    "PlaceDetail_BaeminMenu:1134462975": {
+      "__typename": "PlaceDetail_BaeminMenu",
+      "id": "1134462975",
+      "menuId": "13911932_147159172",
+      "name": "썸타는 베리(ONLY ICE)",
+      "price": "4500",
+      "desc": "딸기 위에 달콤하고 부드러운 크림이 올라간 라떼",
+      "source": "baemin",
+      "orderType": "DELIVERY",
+      "images": []
+    },
+    "PlaceDetail_BaeminMenu:1147492330": {
+      "__typename": "PlaceDetail_BaeminMenu",
+      "id": "1147492330",
+      "menuId": "13911932_1001017649",
+      "name": "초코마카롱(원형모양)",
+      "price": "3500",
+      "desc": "쫀득쫀득한 달콤한 마카롱",
+      "source": "baemin",
+      "orderType": "DELIVERY",
+      "images": []
+    },
+    "PlaceDetail_BaeminMenu:1165475377": {
+      "__typename": "PlaceDetail_BaeminMenu",
+      "id": "1165475377",
+      "menuId": "13911932_1014189748",
+      "name": "썸타는 베리(ONLY ICE)",
+      "price": "4500",
+      "desc": "딸기 위에 시그니처 크림이 올라간 딸기슈페너",
+      "source": "baemin",
+      "orderType": "DELIVERY",
+      "images": []
+    },
+    "PlaceDetail_BaeminMenu:1190124125": {
+      "__typename": "PlaceDetail_BaeminMenu",
+      "id": "1190124125",
+      "menuId": "13911932_1032098615",
+      "name": "블루베리마카롱",
+      "price": "3500",
+      "desc": "",
+      "source": "baemin",
+      "orderType": "DELIVERY",
+      "images": []
+    },
+    "PlaceDetail_BaeminMenuGroup:13911932_9620595": {
+      "__typename": "PlaceDetail_BaeminMenuGroup",
+      "id": "13911932_9620595",
+      "name": "베이커리&커피 세트메뉴",
+      "menus": [
+        {
+          "__ref": "PlaceDetail_BaeminMenu:1123571112"
+        }
+      ]
+    },
+    "PlaceDetail_BaeminMenuGroup:13911932_11488782": {
+      "__typename": "PlaceDetail_BaeminMenuGroup",
+      "id": "13911932_11488782",
+      "name": "SIGNATURE CREAM",
+      "menus": [
+        {
+          "__ref": "PlaceDetail_BaeminMenu:1134462975"
+        }
+      ]
+    },
+    "PlaceDetail_BaeminMenuGroup:13911932_1000118385": {
+      "__typename": "PlaceDetail_BaeminMenuGroup",
+      "id": "13911932_1000118385",
+      "name": "마카롱",
+      "menus": [
+        {
+          "__ref": "PlaceDetail_BaeminMenu:1147492330"
+        },
+        {
+          "__ref": "PlaceDetail_BaeminMenu:1190124125"
+        }
+      ]
+    },
+    "PlaceDetail_BaeminMenuGroup:13911932_1001841494": {
+      "__typename": "PlaceDetail_BaeminMenuGroup",
+      "id": "13911932_1001841494",
+      "name": "Have a Tasty Spring",
+      "menus": [
+        {
+          "__ref": "PlaceDetail_BaeminMenu:1165475377"
+        }
+      ]
+    },
+    "PlaceDetailBase:900000001": {
+      "__typename": "PlaceDetailBase",
+      "id": "900000001",
+      "name": "가격 기준 검증 가게"
+    },
+    "ROOT_QUERY": {
+      "placeDetail({\"input\":{\"id\":\"900000001\"}})": {
+        "__typename": "PlaceDetail",
+        "base": {
+          "__ref": "PlaceDetailBase:900000001"
+        },
+        "placeMenus": null,
+        "menuImages": null,
+        "newBusinessHours": null,
+        "baemin": {
+          "__typename": "PlaceDetail_BaeminData",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1123571112"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1147492330"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1165475377"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1190124125"
+            }
+          ],
+          "menuGroups": [
+            {
+              "__ref": "PlaceDetail_BaeminMenuGroup:13911932_9620595"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenuGroup:13911932_11488782"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1000118385"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1001841494"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "historicalObservations": [
+    {
+      "id": 201,
+      "observedAt": "2026-09-04T11:29:25.213424+09:00",
+      "payload": {
+        "PlaceDetail_BaeminMenu:1123571112": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1123571112",
+          "menuId": "13911932_137607719",
+          "name": "[추천] 아메도넛세트",
+          "price": "6800",
+          "desc": "도넛 + 아메리카노",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1134462975": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1134462975",
+          "menuId": "13911932_147159172",
+          "name": "썸타는 베리(ONLY ICE)",
+          "price": "4500",
+          "desc": "딸기 위에 달콤하고 부드러운 크림이 올라간 라떼",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1147492330": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1147492330",
+          "menuId": "13911932_1001017649",
+          "name": "초코마카롱(원형모양)",
+          "price": "3300",
+          "desc": "쫀득쫀득한 달콤한 마카롱",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1165475377": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1165475377",
+          "menuId": "13911932_1014189748",
+          "name": "썸타는 베리(ONLY ICE)",
+          "price": "4500",
+          "desc": "딸기 위에 시그니처 크림이 올라간 딸기슈페너",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1190124125": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1190124125",
+          "menuId": "13911932_1032098615",
+          "name": "블루베리마카롱",
+          "price": "3300",
+          "desc": "",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_9620595": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_9620595",
+          "name": "베이커리&커피 세트메뉴",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1123571112"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_11488782": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_11488782",
+          "name": "SIGNATURE CREAM",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1134462975"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_1000118385": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_1000118385",
+          "name": "마카롱",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1147492330"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1190124125"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_1001841494": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_1001841494",
+          "name": "Have a Tasty Spring",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1165475377"
+            }
+          ]
+        },
+        "PlaceDetailBase:900000001": {
+          "__typename": "PlaceDetailBase",
+          "id": "900000001",
+          "name": "가격 기준 검증 가게"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"900000001\"}})": {
+            "__typename": "PlaceDetail",
+            "base": {
+              "__ref": "PlaceDetailBase:900000001"
+            },
+            "placeMenus": null,
+            "menuImages": null,
+            "newBusinessHours": null,
+            "baemin": {
+              "__typename": "PlaceDetail_BaeminData",
+              "menus": [
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1123571112"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1147492330"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1165475377"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1190124125"
+                }
+              ],
+              "menuGroups": [
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_9620595"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_11488782"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1000118385"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1001841494"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 202,
+      "observedAt": "2026-09-20T00:17:51.532176+09:00",
+      "payload": {
+        "PlaceDetail_BaeminMenu:1123571112": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1123571112",
+          "menuId": "13911932_137607719",
+          "name": "[추천] 아메도넛세트",
+          "price": "6800",
+          "desc": "도넛 + 아메리카노",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1134462975": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1134462975",
+          "menuId": "13911932_147159172",
+          "name": "썸타는 베리(ONLY ICE)",
+          "price": "4500",
+          "desc": "딸기 위에 달콤하고 부드러운 크림이 올라간 라떼",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1147492330": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1147492330",
+          "menuId": "13911932_1001017649",
+          "name": "초코마카롱(원형모양)",
+          "price": "3300",
+          "desc": "쫀득쫀득한 달콤한 마카롱",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1165475377": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1165475377",
+          "menuId": "13911932_1014189748",
+          "name": "썸타는 베리(ONLY ICE)",
+          "price": "4500",
+          "desc": "딸기 위에 시그니처 크림이 올라간 딸기슈페너",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1190124125": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1190124125",
+          "menuId": "13911932_1032098615",
+          "name": "블루베리마카롱",
+          "price": "3300",
+          "desc": "",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_9620595": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_9620595",
+          "name": "베이커리&커피 세트메뉴",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1123571112"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_11488782": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_11488782",
+          "name": "SIGNATURE CREAM",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1134462975"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_1000118385": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_1000118385",
+          "name": "마카롱",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1147492330"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1190124125"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_1001841494": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_1001841494",
+          "name": "Have a Tasty Spring",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1165475377"
+            }
+          ]
+        },
+        "PlaceDetailBase:900000001": {
+          "__typename": "PlaceDetailBase",
+          "id": "900000001",
+          "name": "가격 기준 검증 가게"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"900000001\"}})": {
+            "__typename": "PlaceDetail",
+            "base": {
+              "__ref": "PlaceDetailBase:900000001"
+            },
+            "placeMenus": null,
+            "menuImages": null,
+            "newBusinessHours": null,
+            "baemin": {
+              "__typename": "PlaceDetail_BaeminData",
+              "menus": [
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1123571112"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1147492330"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1165475377"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1190124125"
+                }
+              ],
+              "menuGroups": [
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_9620595"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_11488782"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1000118385"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1001841494"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 203,
+      "observedAt": "2026-09-20T02:18:51.726657+09:00",
+      "payload": {
+        "PlaceDetail_BaeminMenu:1123571112": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1123571112",
+          "menuId": "13911932_137607719",
+          "name": "[추천] 아메도넛세트",
+          "price": "6800",
+          "desc": "도넛 + 아메리카노",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1134462975": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1134462975",
+          "menuId": "13911932_147159172",
+          "name": "썸타는 베리(ONLY ICE)",
+          "price": "4500",
+          "desc": "딸기 위에 달콤하고 부드러운 크림이 올라간 라떼",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1147492330": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1147492330",
+          "menuId": "13911932_1001017649",
+          "name": "초코마카롱(원형모양)",
+          "price": "3300",
+          "desc": "쫀득쫀득한 달콤한 마카롱",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1165475377": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1165475377",
+          "menuId": "13911932_1014189748",
+          "name": "썸타는 베리(ONLY ICE)",
+          "price": "4500",
+          "desc": "딸기 위에 시그니처 크림이 올라간 딸기슈페너",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenu:1190124125": {
+          "__typename": "PlaceDetail_BaeminMenu",
+          "id": "1190124125",
+          "menuId": "13911932_1032098615",
+          "name": "블루베리마카롱",
+          "price": "3300",
+          "desc": "",
+          "source": "baemin",
+          "orderType": "DELIVERY",
+          "images": []
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_9620595": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_9620595",
+          "name": "베이커리&커피 세트메뉴",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1123571112"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_11488782": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_11488782",
+          "name": "SIGNATURE CREAM",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1134462975"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_1000118385": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_1000118385",
+          "name": "마카롱",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1147492330"
+            },
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1190124125"
+            }
+          ]
+        },
+        "PlaceDetail_BaeminMenuGroup:13911932_1001841494": {
+          "__typename": "PlaceDetail_BaeminMenuGroup",
+          "id": "13911932_1001841494",
+          "name": "Have a Tasty Spring",
+          "menus": [
+            {
+              "__ref": "PlaceDetail_BaeminMenu:1165475377"
+            }
+          ]
+        },
+        "PlaceDetailBase:900000001": {
+          "__typename": "PlaceDetailBase",
+          "id": "900000001",
+          "name": "가격 기준 검증 가게"
+        },
+        "ROOT_QUERY": {
+          "placeDetail({\"input\":{\"id\":\"900000001\"}})": {
+            "__typename": "PlaceDetail",
+            "base": {
+              "__ref": "PlaceDetailBase:900000001"
+            },
+            "placeMenus": null,
+            "menuImages": null,
+            "newBusinessHours": null,
+            "baemin": {
+              "__typename": "PlaceDetail_BaeminData",
+              "menus": [
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1123571112"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1147492330"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1165475377"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenu:1190124125"
+                }
+              ],
+              "menuGroups": [
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_9620595"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_11488782"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1000118385"
+                },
+                {
+                  "__ref": "PlaceDetail_BaeminMenuGroup:13911932_1001841494"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "menus": {
+    "berry": {
+      "menuId": 2001,
+      "name": "썸타는 베리(ONLY ICE)",
+      "price": 4500,
+      "description": "딸기 위에 달콤하고 부드러운 크림이 올라간 라떼",
+      "sourceMenuId": "13911932_1014189748",
+      "rawRootId": "1165475377",
+      "proposedField": "description",
+      "proposedValue": "딸기 위에 시그니처 크림이 올라간 딸기슈페너",
+      "oldValueCacheOnlyId": "1134462975"
+    },
+    "chocolateMacaron": {
+      "menuId": 2002,
+      "name": "초코마카롱(원형모양)",
+      "price": 3300,
+      "description": "쫀득쫀득한 달콤한 마카롱",
+      "sourceMenuId": "13911932_1001017649",
+      "rawRootId": "1147492330",
+      "proposedField": "price",
+      "proposedValue": 3500
+    },
+    "blueberryMacaron": {
+      "menuId": 2003,
+      "name": "블루베리마카롱",
+      "price": 3300,
+      "description": null,
+      "sourceMenuId": "13911932_1032098615",
+      "rawRootId": "1190124125",
+      "proposedField": "price",
+      "proposedValue": 3500
+    },
+    "coffeeSet": {
+      "menuId": 2004,
+      "name": "[추천] 아메도넛세트",
+      "price": 6800,
+      "description": "도넛 + 아메리카노",
+      "sourceMenuId": "13911932_137607719",
+      "rawRootId": "1123571112",
+      "proposedField": "price",
+      "proposedValue": 7000
+    }
+  }
+}

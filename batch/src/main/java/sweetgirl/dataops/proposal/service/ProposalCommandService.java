@@ -229,7 +229,12 @@ public class ProposalCommandService {
 		return approveGuarded(proposalId, candidate, servingWriter, barrier, manifestRequest, null);
 	}
 
-	public record AutomaticApproval(String externalId, java.util.function.Consumer<ChangeProposal> verify) {}
+	public record AutomaticApproval(String externalId, java.util.function.Consumer<ChangeProposal> verify,
+			sweetgirl.dataops.serving.dto.MenuPriceRevision priceRevision) {
+		public AutomaticApproval(String externalId, java.util.function.Consumer<ChangeProposal> verify) {
+			this(externalId, verify, null);
+		}
+	}
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public ChangeProposalResponse approveAutomatically(Long proposalId, ServingWriter writer,
@@ -280,7 +285,8 @@ public class ProposalCommandService {
 				: manifestRequest == null ? null : manifestApplyGate.verifyBeforeWrite(proposal, manifestRequest);
 			if (manifestRequest != null && (verifiedExternalId == null || verifiedExternalId.isBlank()))
 				throw new AgentApplyHold("VERIFIED_EXTERNAL_ID_REQUIRED");
-			outcome = applyToServing(servingWriter, proposal, evidence, verifiedExternalId);
+			outcome = applyToServing(servingWriter, proposal, evidence, verifiedExternalId,
+				automatic == null ? null : automatic.priceRevision());
 		} catch (AgentApplyHold held) {
 			applyStateService.settleFailed(proposalId,"AGENT_APPROVAL_HELD",held.getMessage());
 			throw held;
@@ -347,7 +353,8 @@ public class ProposalCommandService {
 	 * </ul>
 	 */
 	private ApplyOutcome applyToServing(ServingWriter servingWriter, ChangeProposal proposal,
-			LocationEvidence evidence, String verifiedExternalId) {
+			LocationEvidence evidence, String verifiedExternalId,
+			sweetgirl.dataops.serving.dto.MenuPriceRevision priceRevision) {
 		boolean exactManifest = verifiedExternalId != null;
 		String target = proposal.getTarget();
 		long storeId = proposal.getStoreId();
@@ -452,6 +459,12 @@ public class ProposalCommandService {
 		Matcher price = MENU_PRICE_TARGET.matcher(target);
 		if (price.matches()) {
 			Integer expectedPrice = oldValue.isNumber() ? oldValue.asInt() : null;
+			if (priceRevision != null) {
+				if (!exactManifest || priceRevision.menuId() != Long.parseLong(price.group(1)))
+					throw new ProposalException(ProposalErrorCode.SERVING_VALUE_DRIFTED, target);
+				return requireApplied(target, servingWriter.updateMenuPrice(priceRevision, storeId, verifiedExternalId,
+					expectedPrice, newValue.asInt()), target);
+			}
 			if (exactManifest) return requireApplied(target,servingWriter.updateMenuPrice(
 				Long.parseLong(price.group(1)),storeId,verifiedExternalId,expectedPrice,newValue.asInt()),target);
 			return requireApplied(target, servingWriter.updateMenuPrice(
