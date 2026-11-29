@@ -12,11 +12,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import sweetgirl.croissant.common.enums.MimeType;
-import sweetgirl.croissant.imagesync.dto.MenuImageSyncRequest;
+import sweetgirl.croissant.imagesync.dto.ImageSyncRequestDto;
+import sweetgirl.croissant.imagesync.exception.ImageSyncException;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
-public class MenuImageAssetRepository {
+public class ImageAssetRepository {
 	public record Asset(String key, int ordinal, String sourceUrl, String hash, String mimeType, String status) {
 	}
 	public record Cleanup(UUID requestId, String key, long revision) {
@@ -24,11 +25,11 @@ public class MenuImageAssetRepository {
 
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
-	private final MenuImageSyncRepository requests;
+	private final ImageSyncRepository requests;
 	private final ObjectMapper mapper;
 
-	public MenuImageAssetRepository(JdbcTemplate jdbc, PlatformTransactionManager manager,
-			MenuImageSyncRepository requests, ObjectMapper mapper) {
+	public ImageAssetRepository(JdbcTemplate jdbc, PlatformTransactionManager manager,
+			ImageSyncRepository requests, ObjectMapper mapper) {
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(manager);
 		this.requests = requests;
@@ -44,9 +45,9 @@ public class MenuImageAssetRepository {
 			requestId);
 	}
 
-	public Asset prepare(MenuImageSyncRequest request, int ordinal, String hash, MimeType mimeType) {
+	public Asset prepare(ImageSyncRequestDto request, int ordinal, String hash, MimeType mimeType) {
 		return transaction.execute(status -> {
-			requests.lockMenu(request.menuId());
+			requests.lockTarget(request);
 			if (!requests.current(request) || !requests.targetMatches(request)) {
 				throw new IllegalStateException("STALE_TARGET");
 			}
@@ -54,18 +55,18 @@ public class MenuImageAssetRepository {
 				.findFirst();
 			if (previous.isPresent() && !"FAILED".equals(previous.get().status())) {
 				if (!previous.get().hash().equals(hash)) {
-					throw new IllegalStateException("SOURCE_CHANGED_DURING_RETRY");
+					throw new ImageSyncException.SourceChanged();
 				}
 				return previous.get();
 			}
 			previous.ifPresent(asset -> retire(request.requestId(), asset.key()));
-			List<String> reusable = jdbc.queryForList("""
-					SELECT a.aws_key FROM menu_image_sync_asset a JOIN menu_image_file f ON f.aws_key=a.aws_key
-					WHERE f.menu_id=? AND f.source_url=? AND f.processing_status='DONE'
-							AND a.content_hash=? AND a.status='DONE' LIMIT 1
-					""", String.class, request.menuId(), request.sourceUrls().get(ordinal), hash);
-			String key = reusable.isEmpty() ? "menus/" + request.menuId() + "/dataops/" + UUID.randomUUID()
-				: reusable.get(0);
+			List<String> reusable = jdbc.queryForList("SELECT a.aws_key FROM menu_image_sync_asset a JOIN "
+				+ request.targetType().table() + " f ON f.aws_key=a.aws_key WHERE f."
+				+ request.targetType().column() + "=? AND f.source_url=? AND f.processing_status='DONE'"
+				+ " AND a.content_hash=? AND a.status='DONE' LIMIT 1", String.class,
+				request.targetId(), request.sourceUrls().get(ordinal), hash);
+			String key = reusable.isEmpty() ? request.targetType().folder() + "/" + request.targetId()
+				+ "/dataops/" + UUID.randomUUID() : reusable.get(0);
 			String state = reusable.isEmpty() ? "PREPARED" : "DONE";
 			jdbc.update(
 				"""
@@ -125,9 +126,9 @@ public class MenuImageAssetRepository {
 		}));
 	}
 
-	public void finish(MenuImageSyncRequest request) {
+	public void finish(ImageSyncRequestDto request) {
 		transaction.executeWithoutResult(status -> {
-			requests.lockMenu(request.menuId());
+			requests.lockTarget(request);
 			if (!requests.current(request) || !requests.targetMatches(request)) {
 				assets(request.requestId()).forEach(asset -> retire(request.requestId(), asset.key()));
 				requests.state(request.requestId(), "SUPERSEDED", "STALE_TARGET", 0);
@@ -141,44 +142,64 @@ public class MenuImageAssetRepository {
 			String baseline = jdbc.queryForObject(
 				"SELECT baseline::text FROM menu_image_sync_request WHERE request_id=?", String.class,
 				request.requestId());
-			List<Map<String, Object>> current = managedImages(request.menuId());
+			List<Map<String, Object>> current = requests.managedImages(request);
 			if (!mapper.readTree(baseline).equals(mapper.readTree(mapper.writeValueAsString(current)))) {
 				prepared.forEach(asset -> retire(request.requestId(), asset.key()));
 				requests.state(request.requestId(), "HELD", "IMAGE_BASELINE_CHANGED", 0);
 				return;
 			}
 			List<String> desired = prepared.stream().map(Asset::key).toList();
+			List<Map<String, Object>> retained = current.stream().filter(old -> !request.replaceMissing()
+				&& !request.sourceUrls().contains(Objects.toString(old.get("source_url"))))
+				.sorted(java.util.Comparator.comparingInt(
+					old -> old.get("display_order") instanceof Number order ? order.intValue() : Integer.MAX_VALUE))
+				.toList();
+			if (retained.size() + desired.size() > request.targetType().limit()) {
+				hold(request, "STORE_IMAGE_LIMIT_WITH_PARTIAL_SOURCE");
+				return;
+			}
 			for (Map<String, Object> old : current) {
 				String key = Objects.toString(old.get("aws_key"));
-				if (!desired.contains(key)) {
-					jdbc.update("DELETE FROM menu_image_file WHERE id=? AND menu_id=? AND aws_key=?", old.get("id"),
-						request.menuId(), key);
+				if (!desired.contains(key) && !retained.contains(old)) {
+					jdbc.update("DELETE FROM " + request.targetType().table() + " WHERE id=? AND "
+						+ request.targetType().column() + "=? AND aws_key=?", old.get("id"), request.targetId(), key);
 					cleanup(request.requestId(), key);
 				}
 			}
 			for (Asset asset : prepared) {
+				saveImage(request, asset);
+			}
+			for (int index = 0; index < retained.size(); index++) {
 				jdbc.update(
-					"""
-							INSERT INTO menu_image_file
-							(menu_id,name,mime_type,aws_key,source_url,display_order,processing_status,
-								resized_key_320,resized_key_640,resized_key_1024,created_at,updated_at)
-							SELECT ?,?,?,?,?,?,'DONE',?,?,?,now(),now()
-							WHERE NOT EXISTS(SELECT 1 FROM menu_image_file WHERE menu_id=? AND aws_key=?)
-							""",
-					request.menuId(), asset.key().substring(asset.key().lastIndexOf('/') + 1), asset.mimeType(),
-					asset.key(),
-					asset.sourceUrl(), asset.ordinal(), "resized/320/" + asset.key(), "resized/640/" + asset.key(),
-					"resized/1024/" + asset.key(), request.menuId(), asset.key());
+					"UPDATE " + request.targetType().table() + " SET display_order=?,updated_at=now() WHERE id=?",
+					prepared.size() + index, retained.get(index).get("id"));
 			}
 			requests.state(request.requestId(), "CLEANUP", null, 0);
 		});
 	}
 
-	public List<Map<String, Object>> managedImages(long menuId) {
-		return jdbc.queryForList("""
-				SELECT id,aws_key,source_url,processing_status FROM menu_image_file
-				WHERE menu_id=? AND source_url LIKE 'https://ldb-phinf.pstatic.net/%' ORDER BY id FOR UPDATE
-				""", menuId);
+	private void saveImage(ImageSyncRequestDto request, Asset asset) {
+		String table = request.targetType().table();
+		String column = request.targetType().column();
+		jdbc.update(
+			"INSERT INTO " + table + " (" + column
+				+ ",name,mime_type,aws_key,source_url,display_order,processing_status,"
+				+ "resized_key_320,resized_key_640,resized_key_1024,created_at,updated_at)"
+				+ " SELECT ?,?,?,?,?,?,'DONE',?,?,?,now(),now() WHERE NOT EXISTS(SELECT 1 FROM " + table + " WHERE "
+				+ column + "=? AND aws_key=?)",
+			request.targetId(), asset.key().substring(asset.key().lastIndexOf('/') + 1), asset.mimeType(), asset.key(),
+			asset.sourceUrl(), asset.ordinal(), "resized/320/" + asset.key(), "resized/640/" + asset.key(),
+			"resized/1024/" + asset.key(), request.targetId(), asset.key());
+		jdbc.update("UPDATE " + table + " SET display_order=?,updated_at=now() WHERE " + column + "=? AND aws_key=?",
+			asset.ordinal(), request.targetId(), asset.key());
+	}
+
+	public void hold(ImageSyncRequestDto request, String reason) {
+		transaction.executeWithoutResult(status -> {
+			requests.lockTarget(request);
+			assets(request.requestId()).forEach(asset -> retire(request.requestId(), asset.key()));
+			requests.state(request.requestId(), "HELD", reason, 0);
+		});
 	}
 
 	public void retire(UUID requestId, String key) {

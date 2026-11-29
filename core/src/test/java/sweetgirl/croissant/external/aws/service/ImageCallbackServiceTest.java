@@ -45,7 +45,7 @@ import sweetgirl.croissant.store.repository.StoreImageFileRepository;
 @ExtendWith(MockitoExtension.class)
 class ImageCallbackServiceTest {
 	@Mock
-	sweetgirl.croissant.imagesync.repository.MenuImageAssetRepository menuImageAssets;
+	sweetgirl.croissant.imagesync.repository.ImageAssetRepository menuImageAssets;
 
 	@Mock
 	StoreImageFileRepository storeImageFileRepository;

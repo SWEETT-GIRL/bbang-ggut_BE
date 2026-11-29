@@ -18,16 +18,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import sweetgirl.croissant.config.SchedulerConfig;
-import sweetgirl.croissant.imagesync.repository.MenuImageSyncRepository;
-import sweetgirl.croissant.imagesync.service.MenuImageSyncWorker;
+import sweetgirl.croissant.imagesync.repository.ImageSyncRepository;
+import sweetgirl.croissant.imagesync.service.ImageSyncWorker;
 
 class MenuImageSyncSchedulerTest {
-	private final MenuImageSyncRepository repository = mock(MenuImageSyncRepository.class);
-	private final MenuImageSyncWorker worker = mock(MenuImageSyncWorker.class);
+	private final ImageSyncRepository repository = mock(ImageSyncRepository.class);
+	private final ImageSyncWorker worker = mock(ImageSyncWorker.class);
 	private final ApplicationContextRunner context = new ApplicationContextRunner()
 		.withUserConfiguration(MenuImageSyncScheduler.class, SchedulerConfig.class)
-		.withBean(MenuImageSyncRepository.class, () -> repository)
-		.withBean(MenuImageSyncWorker.class, () -> worker)
+		.withBean(ImageSyncRepository.class, () -> repository)
+		.withBean(ImageSyncWorker.class, () -> worker)
 		.withPropertyValues("app.scheduling.enabled=false", "dataops.image-sync.poll-ms=10");
 
 	@Test

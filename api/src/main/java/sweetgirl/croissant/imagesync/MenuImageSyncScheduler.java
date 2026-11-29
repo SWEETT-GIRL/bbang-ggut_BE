@@ -11,15 +11,15 @@ import org.springframework.stereotype.Component;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import sweetgirl.croissant.imagesync.repository.MenuImageSyncRepository;
-import sweetgirl.croissant.imagesync.service.MenuImageSyncWorker;
+import sweetgirl.croissant.imagesync.repository.ImageSyncRepository;
+import sweetgirl.croissant.imagesync.service.ImageSyncWorker;
 
 @Component
 @Slf4j
 @ConditionalOnProperty(name = "DATAOPS_IMAGE_SYNC_ENABLED", havingValue = "true")
 public class MenuImageSyncScheduler {
-	private final MenuImageSyncRepository repository;
-	private final MenuImageSyncWorker worker;
+	private final ImageSyncRepository repository;
+	private final ImageSyncWorker worker;
 	private final long pollMillis;
 	private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(task -> {
 		Thread thread = new Thread(task, "menu-image-sync");
@@ -27,7 +27,7 @@ public class MenuImageSyncScheduler {
 		return thread;
 	});
 
-	public MenuImageSyncScheduler(MenuImageSyncRepository repository, MenuImageSyncWorker worker,
+	public MenuImageSyncScheduler(ImageSyncRepository repository, ImageSyncWorker worker,
 			@Value("${dataops.image-sync.poll-ms:5000}") long pollMillis) {
 		if (pollMillis <= 0) {
 			throw new IllegalArgumentException("이미지 처리 조회 간격은 양수여야 합니다");
@@ -47,7 +47,7 @@ public class MenuImageSyncScheduler {
 		try {
 			repository.due().forEach(worker::runOnce);
 		} catch (RuntimeException failure) {
-			log.warn("메뉴 이미지 대기 작업 처리 실패 error={}", failure.getClass().getSimpleName());
+			log.warn("이미지 대기 작업 처리 실패", failure);
 		}
 	}
 

@@ -4,7 +4,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
+import org.springframework.http.server.RequestPath;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -14,6 +17,9 @@ import jakarta.servlet.http.HttpServletResponse;
 public class MenuImageSyncFilter extends OncePerRequestFilter {
 	public static final String HEADER = "X-DataOps-Image-Key";
 	public static final String PATH = "/internal/dataops/menu-images";
+	public static final String STORE_PATH = "/internal/dataops/store-images";
+	private static final PathPattern MENU_PATTERN = PathPatternParser.defaultInstance.parse(PATH + "/**");
+	private static final PathPattern STORE_PATTERN = PathPatternParser.defaultInstance.parse(STORE_PATH + "/**");
 	private final String key;
 	private final boolean enabled;
 
@@ -48,6 +54,8 @@ public class MenuImageSyncFilter extends OncePerRequestFilter {
 	}
 
 	private boolean imagePath(HttpServletRequest request) {
-		return PATH.equals(request.getRequestURI()) || request.getRequestURI().startsWith(PATH + "/");
+		RequestPath path = RequestPath.parse(request.getRequestURI(), request.getContextPath());
+		return MENU_PATTERN.matches(path.pathWithinApplication())
+			|| STORE_PATTERN.matches(path.pathWithinApplication());
 	}
 }

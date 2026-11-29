@@ -50,8 +50,8 @@ public class MenuImageEvidence {
         for (JsonNode image : images) {
             if (!entity.acceptsImage(image)) return new Menu(name, List.of(), "IMAGE_STRUCTURE_CHANGED");
             String url = image.isString() ? image.asString() : image.path("url").asString();
-            try { MenuImageSyncRequest.verifySource(url); }
-            catch (IllegalArgumentException invalid) { return new Menu(name, List.of(), "IMAGE_SOURCE_UNSUPPORTED"); }
+            try { sweetgirl.croissant.imagesync.ImageSourcePolicy.verify(url); }
+            catch (sweetgirl.croissant.imagesync.exception.ImageSyncException.InvalidRequest invalid) { return new Menu(name, List.of(), "IMAGE_SOURCE_UNSUPPORTED"); }
             if (!urls.contains(url)) urls.add(url);
         }
         return new Menu(name, List.copyOf(urls.subList(0, Math.min(2, urls.size()))), null);

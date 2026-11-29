@@ -39,7 +39,7 @@ public class ImageCallbackService {
 	private final BreadRecordPhotoRepository breadRecordPhotoRepository;
 	private final ImageProcessingCallbackService imageProcessingCallbackService;
 	private final ImagePipelineMetrics imagePipelineMetrics;
-	private final sweetgirl.croissant.imagesync.repository.MenuImageAssetRepository menuImageAssets;
+	private final sweetgirl.croissant.imagesync.repository.ImageAssetRepository imageSyncAssets;
 
 	@Transactional
 	public void updateImageStatus(ImageStatusUpdateRequest request) {
@@ -50,7 +50,8 @@ public class ImageCallbackService {
 			throw new S3StorageException(S3ErrorCode.INVALID_STATUS_VALUE);
 		}
 		validateSupportedPrefix(awsKey);
-		if (awsKey.startsWith(S3Folder.MENUS.prefix()) && menuImageAssets.callback(awsKey, status.name())) {
+		if ((awsKey.startsWith(S3Folder.MENUS.prefix()) || awsKey.startsWith(S3Folder.STORES.prefix()))
+			&& imageSyncAssets.callback(awsKey, status.name())) {
 			imagePipelineMetrics.recordCallback(status, null);
 			return;
 		}

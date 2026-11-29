@@ -18,19 +18,20 @@ import lombok.extern.slf4j.Slf4j;
 import sweetgirl.croissant.external.aws.S3Service;
 import sweetgirl.croissant.external.aws.repository.S3KeyReferenceJdbcRepository;
 import sweetgirl.croissant.external.aws.util.ImageDownloader;
-import sweetgirl.croissant.imagesync.dto.MenuImageSyncRequest;
-import sweetgirl.croissant.imagesync.dto.MenuImageSyncResponse;
-import sweetgirl.croissant.imagesync.repository.MenuImageAssetRepository;
-import sweetgirl.croissant.imagesync.repository.MenuImageAssetRepository.Asset;
-import sweetgirl.croissant.imagesync.repository.MenuImageSyncRepository;
+import sweetgirl.croissant.imagesync.dto.ImageSyncRequestDto;
+import sweetgirl.croissant.imagesync.dto.ImageSyncResponseDto;
+import sweetgirl.croissant.imagesync.exception.ImageSyncException;
+import sweetgirl.croissant.imagesync.repository.ImageAssetRepository;
+import sweetgirl.croissant.imagesync.repository.ImageAssetRepository.Asset;
+import sweetgirl.croissant.imagesync.repository.ImageSyncRepository;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class MenuImageSyncWorker {
+public class ImageSyncWorker {
 	private final JdbcTemplate jdbc;
-	private final MenuImageSyncRepository requests;
-	private final MenuImageAssetRepository assets;
+	private final ImageSyncRepository requests;
+	private final ImageAssetRepository assets;
 	private final ImageDownloader downloader;
 	private final S3Service storage;
 	private final S3KeyReferenceJdbcRepository references;
@@ -50,12 +51,15 @@ public class MenuImageSyncWorker {
 			}
 			try {
 				process(requestId);
+			} catch (ImageSyncException.PermanentFailure changed) {
+				assets.hold(requests.request(requestId), changed.getMessage());
 			} catch (RuntimeException failure) {
-				MenuImageSyncResponse current = requests.response(requestId);
+				ImageSyncResponseDto current = requests.response(requestId);
 				String state = List.of("CLEANUP", "COMPLETED", "SUPERSEDED", "HELD").contains(current.status())
 					? current.status() : "RETRY";
-				requests.state(requestId, state, "PROCESSING_RETRY", 60);
-				log.warn("메뉴 이미지 재시도 예약 requestId={} error={}", requestId, failure.getClass().getSimpleName());
+				requests.state(requestId, state,
+					List.of("HELD", "SUPERSEDED").contains(state) ? current.reason() : "PROCESSING_RETRY", 60);
+				log.warn("이미지 재시도 예약 requestId={}", requestId, failure);
 			} finally {
 				try (PreparedStatement unlock = connection.prepareStatement("SELECT pg_advisory_unlock(?)")) {
 					unlock.setLong(1, lockId);
@@ -67,8 +71,8 @@ public class MenuImageSyncWorker {
 	}
 
 	private void process(UUID requestId) {
-		MenuImageSyncRequest request = requests.request(requestId);
-		MenuImageSyncResponse progress = requests.response(requestId);
+		ImageSyncRequestDto request = requests.request(requestId);
+		ImageSyncResponseDto progress = requests.response(requestId);
 		if (List.of("CLEANUP", "COMPLETED", "SUPERSEDED", "HELD").contains(progress.status())) {
 			cleanup(requestId);
 			return;
@@ -90,7 +94,7 @@ public class MenuImageSyncWorker {
 		cleanup(requestId);
 	}
 
-	private void prepare(MenuImageSyncRequest request, int ordinal) {
+	private void prepare(ImageSyncRequestDto request, int ordinal) {
 		Optional<Asset> existing = assets.assets(request.requestId()).stream()
 			.filter(asset -> asset.ordinal() == ordinal).findFirst();
 		if (existing.isPresent() && List.of("DONE", "UPLOADED").contains(existing.get().status())) {
@@ -101,6 +105,9 @@ public class MenuImageSyncWorker {
 		if (!downloaded.isSuccess()) {
 			throw new IllegalStateException("IMAGE_DOWNLOAD_FAILED");
 		}
+		if (downloaded.mimeType() == sweetgirl.croissant.common.enums.MimeType.IMAGE_GIF) {
+			throw new ImageSyncException.PermanentFailure("IMAGE_FORMAT_UNSUPPORTED");
+		}
 		Asset prepared = assets.prepare(request, ordinal, digest(downloaded.bytes()), downloaded.mimeType());
 		if (!"DONE".equals(prepared.status())) {
 			storage.putObject(prepared.key(), downloaded.bytes(), downloaded.mimeType());
@@ -109,7 +116,7 @@ public class MenuImageSyncWorker {
 	}
 
 	private void cleanup(UUID requestId) {
-		for (MenuImageAssetRepository.Cleanup cleanup : assets.pendingCleanup(requestId)) {
+		for (ImageAssetRepository.Cleanup cleanup : assets.pendingCleanup(requestId)) {
 			String key = cleanup.key();
 			List<String> protectedKeys = references.findProtectedKeys();
 			List<String> family = List.of(key, "resized/320/" + key, "resized/640/" + key, "resized/1024/" + key);
