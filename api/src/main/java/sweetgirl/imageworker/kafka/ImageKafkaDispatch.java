@@ -34,12 +34,14 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "dataops.image-sync.worker.enabled", havingValue = "true")
 @ConditionalOnProperty(name = "dataops.image-sync.transport", havingValue = "kafka")
 public class ImageKafkaDispatch {
+	private static final int HEARTBEAT_INTERVAL_MILLIS = 3000;
 	private final ImageSyncRepository requests;
 	private final ImageSyncWorker worker;
 	private final ObjectMapper mapper;
 	private final String bootstrap;
 	private final String topic;
 	private final String group;
+	private final int sessionTimeoutMillis;
 	private final long pollMillis;
 	private volatile boolean running;
 	private final ExecutorService executor = Executors.newFixedThreadPool(2, task -> {
@@ -52,6 +54,7 @@ public class ImageKafkaDispatch {
 			@Value("${dataops.image-sync.kafka.bootstrap-servers}") String bootstrap,
 			@Value("${dataops.image-sync.kafka.topic}") String topic,
 			@Value("${dataops.image-sync.kafka.group-id}") String group,
+			@Value("${dataops.image-sync.kafka.session-timeout-ms:45000}") int sessionTimeoutMillis,
 			@Value("${dataops.image-sync.poll-ms:5000}") long pollMillis) {
 		if (bootstrap.isBlank() || group.isBlank() || !topic.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,248}")) {
 			throw new IllegalArgumentException("이미지 Kafka 접속 주소, 토픽 및 그룹을 지정해야 합니다");
@@ -59,12 +62,16 @@ public class ImageKafkaDispatch {
 		if (pollMillis <= 0) {
 			throw new IllegalArgumentException("이미지 처리 조회 간격은 양수여야 합니다");
 		}
+		if (sessionTimeoutMillis <= HEARTBEAT_INTERVAL_MILLIS) {
+			throw new IllegalArgumentException("Kafka 세션 제한 시간은 하트비트 간격보다 길어야 합니다");
+		}
 		this.requests = requests;
 		this.worker = worker;
 		this.mapper = mapper;
 		this.bootstrap = bootstrap;
 		this.topic = topic;
 		this.group = group;
+		this.sessionTimeoutMillis = sessionTimeoutMillis;
 		this.pollMillis = pollMillis;
 	}
 
@@ -123,7 +130,9 @@ public class ImageKafkaDispatch {
 		Map<String, Object> config = Map.of(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap,
 			ConsumerConfig.GROUP_ID_CONFIG, group, ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
 			ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false, ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, false,
-			ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 1, ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 900000);
+			ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 1, ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 900000,
+			ConsumerConfig.GROUP_PROTOCOL_CONFIG, "classic", ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG,
+			HEARTBEAT_INTERVAL_MILLIS, ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, sessionTimeoutMillis);
 		KafkaConsumer<String, String> consumer = new KafkaConsumer<>(config,
 			new StringDeserializer(), new StringDeserializer());
 		try {
