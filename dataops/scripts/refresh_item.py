@@ -14,6 +14,7 @@ import requests
 from batch_execution import atomic_json
 from capture_spool import CaptureSpool
 from hold_recovery import HoldRecovery
+from dataops_server import server_headers
 import sync_worker
 
 
@@ -77,6 +78,19 @@ def execute(server, request, receipt_path, context_path=None):
             time.sleep(sync_worker.REQUEST_INTERVAL_SECONDS)
 
 
+def renew_expired(server, request, receipt_path):
+    sync_worker.safe_server(server, auto_apply=True)
+    response = requests.post(f"{server}/api/refresh-runs/{request['runId']}/items/{request['ordinal']}/renew-expired",
+                             headers=server_headers(), timeout=30,
+                             json={key: request[key] for key in ('captureId','attemptSeq','receipt')})
+    response.raise_for_status()
+    result = response.json()['data']
+    if (result.get('previousCaptureId') != request['captureId'] or not result.get('captureId')
+            or result['captureId'] == request['captureId'] or result.get('attemptSeq') != request['attemptSeq'] + 1):
+        raise ValueError('Renewal response identity mismatch')
+    atomic_json(receipt_path, result)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--server', required=True)
@@ -85,10 +99,14 @@ def main():
     parser.add_argument('--prepare-context', type=Path)
     parser.add_argument('--context-dir', type=Path)
     parser.add_argument('--context-file', type=Path)
+    parser.add_argument('--renew-expired', type=Path)
     args = parser.parse_args()
     try:
         watch_coordinator()
-        if args.prepare_context:
+        if args.renew_expired:
+            if not args.receipt or args.request or args.prepare_context: parser.error('Invalid renewal arguments')
+            renew_expired(args.server, json.loads(args.renew_expired.read_text()), args.receipt)
+        elif args.prepare_context:
             if not args.context_dir or args.request or args.receipt: parser.error('Invalid context preparation arguments')
             prepare_context(json.loads(args.prepare_context.read_text()), args.context_dir)
         else:

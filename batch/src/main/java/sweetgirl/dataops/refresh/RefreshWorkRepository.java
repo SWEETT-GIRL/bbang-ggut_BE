@@ -151,7 +151,24 @@ public final class RefreshWorkRepository implements AutoCloseable {
                 metrics.put(name,(Long)metrics.get(name)+receipt.path("automaticApply").path(entry.getValue()).asLong());
             }
         }
+        var retired = jdbc.queryForMap("""
+            SELECT count(*) AS renewals, COALESCE(sum(applied_count),0) AS applied,
+                COALESCE(sum(already_applied_count),0) AS already_applied FROM refresh_run_attempt WHERE run_id=?
+            """, runId);
+        metrics.put("expired_observation_renewals", ((Number)retired.get("renewals")).longValue());
+        metrics.put("auto_apply_applied", (Long)metrics.get("auto_apply_applied") + ((Number)retired.get("applied")).longValue());
+        metrics.put("auto_apply_already_applied", (Long)metrics.get("auto_apply_already_applied") + ((Number)retired.get("already_applied")).longValue());
         return metrics;
+    }
+
+    public void requireRenewed(UUID runId, Work previous, tools.jackson.databind.JsonNode response) {
+        var renewed = next(runId).orElseThrow(() -> new IllegalStateException("Renewal lost pending work"));
+        if (renewed.ordinal()!=previous.ordinal() || renewed.attemptSeq()!=previous.attemptSeq()+1
+                || renewed.captureId().equals(previous.captureId())
+                || !renewed.captureId().toString().equals(response.path("captureId").asString())
+                || !previous.captureId().toString().equals(response.path("previousCaptureId").asString())
+                || renewed.attemptSeq()!=response.path("attemptSeq").asLong())
+            throw new IllegalStateException("Renewal result does not match the committed work item");
     }
 
     public List<Map<String, Object>> pendingTargets(UUID runId) {

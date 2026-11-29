@@ -28,12 +28,13 @@ import tools.jackson.databind.ObjectMapper;
 /** Separate sequential coordinator JVM. DataOps HTTP server keeps parsing/serving ownership. */
 public final class RefreshBatchMain {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RefreshBatchMain.class);
     private RefreshBatchMain() {}
 
     public static void main(String[] args) {
         int exit = 1;
         try { exit = execute(Options.parse(args)); }
-        catch (Exception failure) { System.err.println("Refresh batch failed: " + failure.getClass().getSimpleName() + ": " + failure.getMessage()); }
+        catch (Exception failure) { log.error("Refresh batch failed", failure); }
         System.exit(exit);
     }
 
@@ -58,12 +59,7 @@ public final class RefreshBatchMain {
                 return RepeatStatus.FINISHED;
             }, manager).transactionAttribute(noTransaction).build();
             var prepareContext = new StepBuilder("prepare-recovery-context", repository).tasklet((contribution, context) -> {
-                Path targets = options.workDir().resolve("recovery-targets.json");
-                write(targets, work.pendingTargets(options.runId()));
-                int code = runProcess(options, new ProcessBuilder(options.python(),options.worker().toString(),
-                    "--server",options.server(),"--prepare-context",targets.toString(),"--context-dir",options.workDir().resolve("context").toString()),
-                    (long)options.maxSeconds() + 180);
-                if (code != 0) throw new IllegalStateException("Recovery context preparation failed");
+                prepareContexts(options, work);
                 return RepeatStatus.FINISHED;
             },manager).transactionAttribute(noTransaction).allowStartIfComplete(true).build();
             var process = new StepBuilder("refresh-items", repository).tasklet((contribution, context) -> {
@@ -75,6 +71,18 @@ public final class RefreshBatchMain {
                 var item = next.get();
                 work.requireRetainedEvidence(item, options.spool());
                 var receipt = runItem(options, item);
+                if (RefreshReceipt.requiresRenewal(item.captureId().toString(), receipt)) {
+                    Path request = options.workDir().resolve("renew-request.json");
+                    Path response = options.workDir().resolve("renew-response.json");
+                    write(request, Map.of("runId",options.runId(),"ordinal",item.ordinal(),"captureId",item.captureId(),
+                        "attemptSeq",item.attemptSeq(),"receipt",receipt));
+                    int code = runProcess(options, new ProcessBuilder(options.python(),options.worker().toString(),"--server",options.server(),
+                        "--renew-expired",request.toString(),"--receipt",response.toString()),180);
+                    if (code != 0) throw new IllegalStateException("Expired observation renewal incomplete; original evidence retained");
+                    work.requireRenewed(options.runId(), item, MAPPER.readTree(Files.readString(response)));
+                    prepareContexts(options, work);
+                    return RepeatStatus.CONTINUABLE;
+                }
                 String outcome = RefreshReceipt.outcome(item.captureId().toString(), receipt);
                 work.complete(options.runId(), item, outcome, MAPPER.writeValueAsString(receipt));
                 contribution.incrementReadCount();
@@ -140,6 +148,15 @@ public final class RefreshBatchMain {
         if (runProcess(options, builder, 180) != 0)
             throw new IllegalStateException("Item worker incomplete; evidence retained for restart, store=" + item.storeId());
         return MAPPER.readTree(Files.readString(receipt));
+    }
+
+    private static void prepareContexts(Options options, RefreshWorkRepository work) throws Exception {
+        Path targets=options.workDir().resolve("recovery-targets.json");
+        write(targets,work.pendingTargets(options.runId()));
+        int code=runProcess(options,new ProcessBuilder(options.python(),options.worker().toString(),
+            "--server",options.server(),"--prepare-context",targets.toString(),"--context-dir",options.workDir().resolve("context").toString()),
+            (long)options.maxSeconds()+180);
+        if(code!=0) throw new IllegalStateException("Recovery context preparation failed");
     }
 
     private static int runProcess(Options options, ProcessBuilder builder, long timeoutSeconds) throws Exception {

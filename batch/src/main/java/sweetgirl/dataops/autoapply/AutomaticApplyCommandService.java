@@ -77,6 +77,8 @@ public class AutomaticApplyCommandService {
 				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class));
 	}
 
+	public String currentPolicyVersion() { return policyVersion; }
+
 	public AutomaticApplyResponseDto apply(String captureId) {
 		long storeId = queries.findCapture(captureId).request().storeId();
 		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(storeId)) {

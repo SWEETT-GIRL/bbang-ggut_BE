@@ -44,7 +44,7 @@ class RefreshWorkPostgresTest {
             claim_token uuid,attempt_seq bigint NOT NULL DEFAULT 0)
             """);
         jdbc.execute("CREATE TABLE response_capture(capture_id text PRIMARY KEY)");
-        new ResourceDatabasePopulator(new ClassPathResource("db/dataops-migration/V20261129010000__refresh_batch_execution.sql"), new ClassPathResource("db/dataops-migration/V20261129020000__freshness_cycle_execution.sql"), new ClassPathResource("db/dataops-migration/V20261129030000__refresh_shared_spool.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/dataops-migration/V20261129010000__refresh_batch_execution.sql"), new ClassPathResource("db/dataops-migration/V20261129020000__freshness_cycle_execution.sql"), new ClassPathResource("db/dataops-migration/V20261129030000__refresh_shared_spool.sql"), new ClassPathResource("db/dataops-migration/V20261129040000__refresh_expired_observation_recovery.sql")).execute(source);
         jdbc.execute("INSERT INTO store_sync_state(id,store_id,source,state,external_id,next_due_at) SELECT n,n,'NAVER','ACTIVE',n::text,localtimestamp-interval '1 day' FROM generate_series(1,21) n");
     }
     @AfterEach void cleanup() throws Exception {

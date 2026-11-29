@@ -38,4 +38,15 @@ class RefreshReceiptTest {
         assertThatThrownBy(() -> RefreshWorkRepository.requireComplete(Map.of("planned_count",20,"actual_count",18,
             "ready",14,"partial",2,"held",2,"pending",0))).isInstanceOf(IllegalStateException.class);
     }
+
+    @Test void expired_observation_requires_recovery_but_is_never_a_completed_receipt() {
+        var expired=receipt();
+        var apply=(tools.jackson.databind.node.ObjectNode)expired.path("automaticApply");
+        apply.put("applied",0);apply.putArray("items");apply.put("observationHold","OBSERVATION_EXPIRED");
+        assertThat(RefreshReceipt.requiresRenewal("one",expired)).isTrue();
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one",expired)).isInstanceOf(IllegalStateException.class);
+        expired.putArray("reasons").add("STALE_ATTEMPT");
+        assertThatThrownBy(() -> RefreshReceipt.requiresRenewal("one",expired)).isInstanceOf(IllegalStateException.class);
+        assertThat(RefreshReceipt.requiresRenewal("one",receipt())).isFalse();
+    }
 }

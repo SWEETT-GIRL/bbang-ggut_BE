@@ -11,6 +11,24 @@ public final class RefreshReceipt {
     private RefreshReceipt() {}
 
     public static String outcome(String captureId, JsonNode receipt) {
+        validate(captureId, receipt, false);
+        var apply = receipt.path("automaticApply");
+        if (apply.path("held").asLong() > 0 || !apply.path("observationHold").isNull()
+                && !apply.path("observationHold").isMissingNode()) return "HELD";
+        return receipt.path("assessment").asString();
+    }
+
+    public static boolean requiresRenewal(String captureId, JsonNode receipt) {
+        validate(captureId, receipt, true);
+        var apply = receipt.path("automaticApply");
+        if ("OBSERVATION_EXPIRED".equals(apply.path("observationHold").asString(""))) return true;
+        for (JsonNode candidate : apply.path("items")) {
+            if ("OBSERVATION_EXPIRED".equals(candidate.path("reason").asString(""))) return true;
+        }
+        return false;
+    }
+
+    private static void validate(String captureId, JsonNode receipt, boolean allowExpiry) {
         var apply = receipt.path("automaticApply");
         if (!captureId.equals(receipt.path("captureId").asString())
                 || !captureId.equals(apply.path("captureId").asString()))
@@ -33,18 +51,16 @@ public final class RefreshReceipt {
             if (apply.path(entry.getKey()).asLong() != statuses.getOrDefault(entry.getValue(), 0L))
                 throw new IllegalStateException("Apply totals disagree with item outcomes");
         }
-        for (JsonNode reason : receipt.path("reasons")) requireResolved(reason.asString());
-        requireResolved(apply.path("observationHold").asString(""));
-        for (JsonNode item : apply.path("items")) requireResolved(item.path("reason").asString(""));
+        for (JsonNode reason : receipt.path("reasons")) requireResolved(reason.asString(), allowExpiry);
+        requireResolved(apply.path("observationHold").asString(""), allowExpiry);
+        for (JsonNode item : apply.path("items")) requireResolved(item.path("reason").asString(""), allowExpiry);
         String assessment = receipt.path("assessment").asString("");
         if (!Set.of("READY", "PARTIAL", "HELD").contains(assessment))
             throw new IllegalStateException("Unrecognised assessment");
-        if (apply.path("held").asLong() > 0 || !apply.path("observationHold").isNull()
-                && !apply.path("observationHold").isMissingNode()) return "HELD";
-        return assessment;
     }
 
-    private static void requireResolved(String reason) {
-        if (UNRESOLVED.contains(reason)) throw new IllegalStateException("Unresolved observation: " + reason);
+    private static void requireResolved(String reason, boolean allowExpiry) {
+        if (UNRESOLVED.contains(reason) && !(allowExpiry && reason.equals("OBSERVATION_EXPIRED")))
+            throw new IllegalStateException("Unresolved observation: " + reason);
     }
 }

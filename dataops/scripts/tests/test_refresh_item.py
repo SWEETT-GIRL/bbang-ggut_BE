@@ -11,6 +11,21 @@ from capture_spool import CaptureSpool
 
 
 class RefreshItemTest(unittest.TestCase):
+    def test_renewal_persists_only_the_committed_next_identity(self):
+        from unittest.mock import Mock
+        request={'runId':'run','ordinal':8,'captureId':'old','attemptSeq':1,'receipt':{'assessment':'READY'}}
+        reply=Mock();reply.json.return_value={'data':{'previousCaptureId':'old','captureId':'new','attemptSeq':2,'replayed':True}}
+        with tempfile.TemporaryDirectory() as directory, patch.object(refresh_item.sync_worker,'safe_server'), \
+                patch.object(refresh_item,'server_headers',return_value={'X-Dataops-Key':'local'}), \
+                patch.object(refresh_item.requests,'post',return_value=reply) as post:
+            target=Path(directory)/'renew.json'
+            refresh_item.renew_expired('http://localhost',request,target)
+            self.assertEqual(json.loads(target.read_text())['captureId'],'new')
+            self.assertEqual(post.call_args.kwargs['json'],{key:request[key] for key in ('captureId','attemptSeq','receipt')})
+            reply.json.return_value={'data':{'previousCaptureId':'other','captureId':'new','attemptSeq':2}}
+            with self.assertRaises(ValueError):refresh_item.renew_expired('http://localhost',request,Path(directory)/'bad.json')
+            self.assertFalse((Path(directory)/'bad.json').exists())
+
     def test_regular_collection_preserves_exhausted_recovery_budget(self):
         from datetime import datetime, timezone
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'DATAOPS_CAPTURE_DIR': directory}):
