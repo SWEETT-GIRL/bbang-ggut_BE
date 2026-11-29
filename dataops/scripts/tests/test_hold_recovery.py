@@ -142,6 +142,75 @@ class HoldRecoveryTest(unittest.TestCase):
         self.assertEqual([r['request']['storeId'] for r in due], [3])
         self.assertEqual(recovery.reserve(due[0], self.now)['recovery']['attempts'], 1)
 
+    def test_quarantined_group_member_uses_verified_source_outcome_without_recollection(self):
+        warning = 'BAEMIN_GROUP_MEMBER_QUARANTINED'
+        record = self.source_record(1, baemin='AVAILABLE', applied=1)
+        record['receipt']['reasons'].append(warning)
+        self.spool.save(record)
+        original_receipt = json.loads(json.dumps(record['receipt']))
+        for store in (2, 3, 4): self.source_record(store)
+        legacy = self.record((), ('MENU_INCOMPLETE', 'BAEMIN_GROUP_OUT_OF_SCOPE'), store=5)
+
+        recovery = HoldRecovery(self.spool, self.now)
+        self.assertEqual(recovery.counts()['menu_fallback_completed'], 1)
+        self.assertEqual(recovery.counts()['menu_source_not_provided'], 3)
+        self.assertEqual(recovery.counts()['recovery_pending'], 1)
+        self.assertEqual([row['capture_id'] for row in recovery.due(self.now, True)], [legacy['capture_id']])
+        saved = self.spool.read(self.spool.path(record['capture_id']))
+        self.assertEqual(saved['receipt'], original_receipt)
+        self.assertEqual(saved['state'], 'PARTIAL')
+        self.assertEqual(saved['recovery']['status'], 'FALLBACK_COMPLETED')
+        self.assertEqual(saved['recovery']['attempts'], 0)
+        self.assertIn(warning, saved['recovery']['reasons'])
+
+    def test_quarantine_warning_alone_still_requires_matching_complete_apply_evidence(self):
+        record = self.source_record(1, naver='AVAILABLE', baemin='AVAILABLE')
+        receipt = record['receipt']
+        receipt['reasons'] = ['BAEMIN_GROUP_MEMBER_QUARANTINED']
+        self.assertEqual(classify(receipt, receipt_reasons(receipt)), 'RESOLVED')
+        mutations = (
+            ('missing capture', lambda r: r.pop('captureId')),
+            ('missing apply', lambda r: r.pop('automaticApply')),
+            ('wrong capture', lambda r: r['automaticApply'].update(captureId='other')),
+            ('missing counter', lambda r: r['automaticApply'].pop('unknown')),
+            ('negative counter', lambda r: r['automaticApply'].update(applied=-1)),
+            ('boolean counter', lambda r: r['automaticApply'].update(applied=True)),
+            ('held writes', lambda r: r['automaticApply'].update(held=1)),
+            ('observation hold', lambda r: r['automaticApply'].update(observationHold='OBSERVATION_HELD')),
+            ('missing sources', lambda r: r.pop('menuSources')),
+            ('unverified source', lambda r: r['menuSources'].update(baemin='UNVERIFIED')),
+            ('unknown version', lambda r: r['menuSources'].update(version=2)),
+        )
+        for label, mutate in mutations:
+            with self.subTest(label=label):
+                candidate = json.loads(json.dumps(receipt)); mutate(candidate)
+                self.assertEqual(classify(candidate, receipt_reasons(candidate)), 'SOURCE_UNVERIFIED')
+
+    def test_quarantine_warning_does_not_override_other_holds_or_incomplete_sources(self):
+        receipt = self.source_record(1, baemin='AVAILABLE')['receipt']
+        receipt['reasons'].append('BAEMIN_GROUP_MEMBER_QUARANTINED')
+        for reason, counts, expected in (
+            ('BAEMIN_GROUP_OUT_OF_SCOPE', {}, 'WAITING'),
+            ('UNRESOLVED_REFERENCE', {}, 'REVIEW_REQUIRED'),
+            ('IDENTITY_UNKNOWN', {}, 'REVIEW_REQUIRED'),
+            ('BAEMIN_IDENTITY_AMBIGUOUS', {}, 'REVIEW_REQUIRED'),
+            ('BAEMIN_ENTITY_UNSUPPORTED', {}, 'AGENT_REQUIRED'),
+            ('SOURCE_CONFLICT', {}, 'REVIEW_REQUIRED'),
+            ('MENU_POLICY_REVIEW_REQUIRED', {}, 'MENU_DECISION_REQUIRED'),
+            (None, {'unknown': 1}, 'AUDIT_REQUIRED'),
+            (None, {'failed': 1}, 'AUDIT_REQUIRED'),
+        ):
+            with self.subTest(reason=reason, counts=counts):
+                candidate = json.loads(json.dumps(receipt))
+                if reason: candidate['reasons'].append(reason)
+                candidate['automaticApply'].update(counts)
+                self.assertEqual(classify(candidate, receipt_reasons(candidate)), expected)
+        receipt['menuSources']['naver'] = 'INCOMPLETE'
+        self.assertEqual(classify(receipt, receipt_reasons(receipt)), 'WAITING')
+        receipt['menuSources']['naver'] = 'NOT_PROVIDED'
+        receipt['assessment'] = 'HELD'
+        self.assertEqual(classify(receipt, receipt_reasons(receipt)), 'REVIEW_REQUIRED')
+
     def test_legacy_partial_is_unverified_until_fresh_regular_collection_replaces_it(self):
         old = self.record((), ('MENU_INCOMPLETE',), store=1)
         recovery = HoldRecovery(self.spool, self.now)

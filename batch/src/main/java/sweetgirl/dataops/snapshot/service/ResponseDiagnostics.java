@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import sweetgirl.dataops.snapshot.dto.request.SnapshotSubmitRequest;
 import sweetgirl.dataops.snapshot.parser.BusinessHoursParser;
+import sweetgirl.dataops.snapshot.parser.BusinessHoursSelector;
 import sweetgirl.dataops.snapshot.parser.MenuEvidenceParser;
 import sweetgirl.dataops.snapshot.parser.NaverPlaceParser;
 import sweetgirl.dataops.snapshot.parser.MenuStructureProfile;
@@ -19,11 +20,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.MissingNode;
 
-/** Only menu completeness uncertainty permits store/hours processing; all other issues hold the observation. */
+/** 검증된 출처의 처리 범위를 유지하면서 불완전한 메뉴와 격리된 참조를 기록한다. */
 @Component
 public class ResponseDiagnostics {
 	public static final String CONTRACT = "naver-response-v1";
-	public static final String VERSION = "menu-scope-v5-availability";
+	public static final String VERSION = "menu-scope-v6-isolation";
+	private static final String QUARANTINED_MEMBER = "BAEMIN_GROUP_MEMBER_QUARANTINED";
+	private static final Set<String> NON_BLOCKING_ISSUES = Set.of("MENU_INCOMPLETE", "BAEMIN_INCOMPLETE", QUARANTINED_MEMBER);
 	private final ObjectMapper mapper;
 	private final NaverPlaceParser parser;
 	private final BusinessHoursParser hoursParser;
@@ -53,7 +56,8 @@ public class ResponseDiagnostics {
 	/** A JSON-only profile repair is a new runtime parser, even when the class bytes are unchanged. */
 	public String runtimeParserDigest() {
 		return ResponseDigests.sha256("response-parser-profile-v1\n" + ResponseDigests.classes(
-			NaverPlaceParser.class, BusinessHoursParser.class, MenuEvidenceParser.class, ParsedPlace.class,
+			NaverPlaceParser.class, BusinessHoursParser.class, BusinessHoursSelector.class,
+			BusinessHoursSelector.Selection.class, BusinessHoursSelector.Status.class, MenuEvidenceParser.class, ParsedPlace.class,
 			ResponseDiagnostics.class, MenuSourceAvailability.class, MenuSourceAvailability.State.class, MenuStructureProfile.class, MenuStructureProfile.Entity.class,
 			MenuStructureProfile.Container.class, MenuStructureProfile.PriceShape.class, MenuStructureProfile.ImageShape.class)
 			+ "\n" + structureProfile.digest());
@@ -63,7 +67,7 @@ public class ResponseDiagnostics {
 		public Report(String parserDigest, List<Issue> issues, boolean baeminVerified) { this(parserDigest, issues, baeminVerified, MenuSourceAvailability.unverified()); }
 		public Report(String parserDigest, List<Issue> issues) { this(parserDigest, issues, false); }
 		public boolean baeminAllowed() { return baeminVerified && !held(); }
-		public boolean held() { return issues.stream().anyMatch(i -> !Set.of("MENU_INCOMPLETE", "BAEMIN_INCOMPLETE").contains(i.code())); }
+		public boolean held() { return issues.stream().anyMatch(i -> !NON_BLOCKING_ISSUES.contains(i.code())); }
 		public boolean menuAllowed() { return !held() && issues.stream().noneMatch(i -> "MENU_INCOMPLETE".equals(i.code())); }
 		public String assessment() { return held() ? "HELD" : issues.isEmpty() ? "READY" : "PARTIAL"; }
 		public boolean targetVerified() {
@@ -173,12 +177,15 @@ public class ResponseDiagnostics {
 			}
 			if (field(key, "newBusinessHours")) {
 				hoursFields++;
-				JsonNode hours = resolve(payload, field.getValue(), issues);
-				if (!hours.isNull() && !hours.isArray()) issues.add(new Issue("newBusinessHours", "HOURS_CONTAINER_UNSUPPORTED", type(hours), true));
-				if (hours.isArray() && hours.size() > 1) issues.add(new Issue("newBusinessHours", "MULTIPLE_HOURS_BLOCKS", "array", false));
-				if (hours.isArray() && !hours.isEmpty()) {
-					JsonNode first = resolve(payload, hours.path(0), issues);
-					JsonNode raw = resolve(payload, first.path("businessHours"), issues);
+				BusinessHoursSelector.Selection selection = BusinessHoursSelector.select(payload, field.getValue());
+				switch (selection.status()) {
+					case AMBIGUOUS -> issues.add(new Issue("newBusinessHours", "MULTIPLE_HOURS_BLOCKS", "array", false));
+					case INVALID -> issues.add(new Issue("newBusinessHours", "HOURS_CONTAINER_UNSUPPORTED", "invalid-block", true));
+					case UNRESOLVED_REFERENCE -> issues.add(new Issue("newBusinessHours", "UNRESOLVED_REFERENCE", "reference", false));
+					default -> { }
+				}
+				if (selection.selected()) {
+					JsonNode raw = resolve(payload, selection.block().path("businessHours"), issues);
 					if (!raw.isNull() && !raw.isMissingNode() && !raw.isEmpty() && parsed.businessHoursRaw() == null) issues.add(new Issue("businessHours", "HOURS_OUTPUT_EMPTY", type(raw), true));
 				}
 			}
@@ -258,7 +265,7 @@ public class ResponseDiagnostics {
 		inspectBaeminGroups(payload, baemin, ids, issues);
 		if (!names.equals(parsed.baeminMenus().stream().map(m -> m.name()).toList()))
 			issues.add(new Issue("baemin.menus", "BAEMIN_OUTPUT_MISMATCH", "names", true));
-		return issues.size() == before;
+		return issues.subList(before, issues.size()).stream().allMatch(issue -> QUARANTINED_MEMBER.equals(issue.code()));
 	}
 
 	private void inspectBaeminGroups(JsonNode payload, JsonNode baemin, Set<String> ids, List<Issue> issues) {
@@ -276,8 +283,19 @@ public class ResponseDiagnostics {
 				issues.add(new Issue("baemin.menuGroups[]", "BAEMIN_GROUP_UNSUPPORTED", type(group), true));
 				continue;
 			}
-			for (JsonNode member : members) if (!ids.contains(resolve(payload, member, issues).path("id").asString("")))
-				issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+			for (JsonNode member : members) {
+				JsonNode menu = resolve(payload, member, issues);
+				String id = menu.path("id").asString("");
+				if (id.isBlank() || !"PlaceDetail_BaeminMenu".equals(menu.path("__typename").asString(""))
+					|| !menu.path("name").isString() || menu.path("name").asString().isBlank()) {
+					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+					continue;
+				}
+				if (ids.contains(id)) continue;
+				// 파서는 최상위 목록만 읽는다. 그룹에만 남은 항목은 원본·진단에 보존하고 반영하지 않는다.
+				String path = "baemin.menuGroups[" + group.path("id").asString("") + "].menus[" + id + "]";
+				issues.add(new Issue(path, QUARANTINED_MEMBER, "reference", false));
+			}
 		}
 	}
 

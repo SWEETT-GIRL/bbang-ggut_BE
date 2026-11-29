@@ -95,6 +95,28 @@ class CurrentBundleTest(unittest.TestCase):
                 {'code': 'MENU_ENTITY_UNSUPPORTED'}, {'code': 'BAEMIN_INCOMPLETE'},
                 {'code': 'BAEMIN_FIELD_TYPE_UNSUPPORTED'}]), [sample()])
 
+    def test_exact_quarantine_warning_does_not_block_or_expand_naver_repair_family(self):
+        raw = json.loads(sample()['payload'])
+        next(iter(raw['ROOT_QUERY'].values()))['baemin'] = {
+            '__typename': 'PlaceDetail_BaeminData', 'menus': [], 'menuGroups': [{
+                '__typename': 'PlaceDetail_BaeminMenuGroup', 'name': 'private group',
+                'menus': [{'__typename': 'PlaceDetail_BaeminMenu', 'id': 'outside',
+                           'name': 'private excluded drink', 'price': '4500'}]}]}
+        source = sample(payload=json.dumps(raw))
+        warning = {'code': 'BAEMIN_GROUP_MEMBER_QUARANTINED', 'modelEligible': False}
+        observed = incident(diagnostics=[{'code': 'MENU_ENTITY_UNSUPPORTED'}, warning])
+        original = copy.deepcopy((observed, source))
+        result = self.provider().prepare(observed, [source])
+        self.assertEqual('NEW_STRUCTURE', result.fixtures[1]['role'])
+        self.assertEqual((observed, source), original)
+        self.assertNotIn('private excluded drink', json.dumps(result.fixtures))
+        for code in ('BAEMIN_FIELD_TYPE_UNSUPPORTED', 'BAEMIN_GROUP_OUT_OF_SCOPE',
+                     'BAEMIN_GROUP_MEMBER_QUARANTINED_UNKNOWN'):
+            with self.subTest(code=code), self.assertRaisesRegex(Hold, 'BAEMIN_STRUCTURE_REVIEW_REQUIRED'):
+                self.provider().prepare(incident(diagnostics=[*observed['diagnostics'], {'code': code}]), [source])
+        with self.assertRaisesRegex(Hold, 'UNSUPPORTED_REPAIR_FAMILY_REVIEW_REQUIRED'):
+            self.provider().prepare(incident(diagnostics=[warning]), [source])
+
     def test_mixed_entity_order_is_preserved_in_control(self):
         row = sample()
         raw = json.loads(row['payload'])

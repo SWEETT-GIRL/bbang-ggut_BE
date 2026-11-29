@@ -21,14 +21,17 @@ EDITABLE_PATHS = (PARSER_PATH, PROFILE_PATH)
 SOURCE_PATHS = tuple("src/main/java/sweetgirl/dataops/" + name for name in (
     "snapshot/parser/NaverPlaceParser.java", "snapshot/parser/MenuStructureProfile.java",
     "snapshot/parser/ParsedPlace.java", "snapshot/parser/ParsedMenu.java",
-    "snapshot/parser/BusinessHoursParser.java", "snapshot/parser/BusinessHourRow.java",
+    "snapshot/parser/BusinessHoursParser.java", "snapshot/parser/BusinessHoursSelector.java",
+    "snapshot/parser/BusinessHourRow.java",
     "snapshot/parser/MenuEvidenceParser.java", "snapshot/parser/StoreSignalParser.java",
     "snapshot/parser/ParsedStoreSignal.java", "snapshot/service/ResponseDiagnostics.java",
     "snapshot/service/ResponseDigests.java", "snapshot/dto/request/SnapshotSubmitRequest.java",
+    "snapshot/dto/response/MenuSourceAvailability.java", "snapshot/dto/response/SnapshotSubmitResponse.java",
     "sync/enums/SyncSource.java",
 ))
 TEST_PATHS = tuple("src/test/java/sweetgirl/dataops/" + name for name in (
     "snapshot/parser/NaverPlaceParserTest.java", "snapshot/parser/BusinessHoursParserTest.java",
+    "snapshot/parser/BusinessHoursSelectorTest.java",
     "snapshot/parser/MenuEvidenceParserTest.java", "snapshot/service/ResponseDiagnosticsTest.java",
 ))
 RESOURCE_PATHS = (
@@ -138,7 +141,9 @@ def freeze_deployment(source_root: Path, artifact_path: Path, output_dir: Path,
                 "baseline_regression": execution["regression"],
                 "build_options": ["-g", "-parameters", "-encoding", "UTF-8", "--release", "17"]}
     manifest["contract_digest"] = digest({path: sources[path] for path in SOURCE_PATHS
-        if path.endswith(("ResponseDiagnostics.java", "MenuEvidenceParser.java", "BusinessHoursParser.java", "MenuStructureProfile.java"))})
+        if path.endswith(("ResponseDiagnostics.java", "MenuEvidenceParser.java", "BusinessHoursParser.java",
+                          "BusinessHoursSelector.java", "MenuSourceAvailability.java", "SnapshotSubmitResponse.java",
+                          "MenuStructureProfile.java"))})
     manifest["trusted_tests_digest"] = digest({path: sources[path] for path in TEST_PATHS + RESOURCE_PATHS if path != PROFILE_PATH})
     manifest["build_input_digest"] = digest({"sources": sources, "runtime": runtime, "build_options": manifest["build_options"]})
     manifest["manifest_digest"] = manifest_digest(manifest)

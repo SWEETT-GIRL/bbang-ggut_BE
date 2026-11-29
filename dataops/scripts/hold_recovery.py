@@ -20,6 +20,9 @@ RECOLLECT_REASONS = frozenset({
 })
 # These coarse legacy reasons need server source evidence to distinguish null from truncation.
 MENU_AVAILABILITY_REASONS = frozenset({"MENU_INCOMPLETE", "BAEMIN_INCOMPLETE"})
+# 최상위 목록에 없는 그룹 항목은 서버가 격리한다.
+# 경고는 보존하되 복구 완료는 아래의 출처·반영 결과 검증을 통과해야 한다.
+QUARANTINE_REASONS = frozenset({"BAEMIN_GROUP_MEMBER_QUARANTINED"})
 COMPLETED_STATES = frozenset({"RESOLVED", "FALLBACK_COMPLETED", "SOURCE_NOT_PROVIDED"})
 ACTIONABLE_STATES = frozenset({"WAITING", "CONFIGURATION_BLOCKED", "EXHAUSTED", "EXPIRED",
     "REVIEW_REQUIRED", "AGENT_REQUIRED", "MENU_DECISION_REQUIRED", "AUDIT_REQUIRED"})
@@ -67,7 +70,7 @@ def classify(receipt, reasons):
         return "WAITING"
     if "MENU_POLICY_REVIEW_REQUIRED" in reasons:
         return "MENU_DECISION_REQUIRED"
-    if reasons - MENU_AVAILABILITY_REASONS:
+    if reasons - (MENU_AVAILABILITY_REASONS | QUARANTINE_REASONS):
         return "REVIEW_REQUIRED"
     if receipt.get("assessment") == "HELD":
         return "REVIEW_REQUIRED"
