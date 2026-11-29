@@ -28,10 +28,18 @@ public class MonthlyReportBatchProperties {
 	@Min(1)
 	@Max(500)
 	private int prepareChunkSize = 20;
+	/** 발행을 Job 으로 돌린다 */
+	private boolean publishEnabled = false;
+	/** 발행 한 묶음의 회원 수. 발행 자체는 회원마다 따로 커밋하므로, 이 값은 초안 상태를 묶어 저장하는 단위다 */
+	@Min(1)
+	@Max(500)
+	private int publishChunkSize = 20;
 	/**
-	 * "실행 중"으로 남은 실행이 이만큼 갱신되지 않으면 죽은 것으로 보고 정리한 뒤 이어서 돌린다.
-	 * 묶음 하나가 커밋될 때마다 갱신되므로 한 묶음이 걸리는 시간보다 충분히 길어야 한다 —
-	 * 짧으면 살아 있는 실행을 죽은 것으로 오인해 같은 작업이 두 번 돈다.
+	 * <b>다른 서버</b>가 띄운 "실행 중" 실행이 이만큼 갱신되지 않으면 죽은 것으로 보고 정리한 뒤 이어서 돌린다.
+	 * 이 서버의 예전 기동이 띄운 실행은 이 값을 기다리지 않고 바로 정리한다.
+	 *
+	 * <p>묶음이 커밋될 때마다 갱신되지만 원천 확인 단계는 빠진 날을 채우느라 몇 분씩 갱신 없이 돌 수 있다 —
+	 * 짧게 잡으면 살아 있는 실행을 죽은 것으로 오인해 같은 작업이 두 번 돈다.
 	 */
 	@NotNull
 	private Duration staleAfter = Duration.ofMinutes(3);

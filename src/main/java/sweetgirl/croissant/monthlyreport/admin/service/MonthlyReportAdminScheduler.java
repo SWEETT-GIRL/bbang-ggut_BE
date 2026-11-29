@@ -54,7 +54,7 @@ public class MonthlyReportAdminScheduler {
 
 	private boolean ensureJobRunning(UUID id) {
 		try {
-			return jobLauncher.ensurePrepareJobRunning(id);
+			return jobLauncher.ensureJobRunning(id);
 		} catch (RuntimeException e) {
 			log.error("월간 보고서 Job 감독 실패 runId={} — 다음 주기에 다시 봅니다", id, e);
 			return true;
