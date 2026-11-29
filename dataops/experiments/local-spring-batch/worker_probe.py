@@ -28,6 +28,13 @@ for url in (source, server):
     allowed.add((parsed.hostname, parsed.port))
 directory = Path(os.environ['REFRESH_EXPERIMENT_PHASE'])
 directory.mkdir(exist_ok=True)
+with (directory/'children.jsonl').open('a') as output:
+    output.write(json.dumps({'pid': os.getpid()})+'\n'); output.flush(); os.fsync(output.fileno())
+if 'REFRESH_EXPERIMENT_PACING' in os.environ:
+    pacing = float(os.environ['REFRESH_EXPERIMENT_PACING'])
+    if not 0 <= pacing <= 1.5:
+        raise ValueError('Invalid loopback pacing')
+    sync_worker.REQUEST_INTERVAL_SECONDS = pacing
 sync_worker.NAVER_PLACE_URL = source + '/restaurant/{place_id}/home'
 send = requests.Session.send
 

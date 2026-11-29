@@ -1,0 +1,720 @@
+{
+  "scope": "Synthetic local 20-store comparison; not AWS or production capacity",
+  "runtime_commit": "2fe2b0e3",
+  "fixture_sha256": "7be705894e8e1abed9b38e611bfb2badc1c57f3a43f419de2a01f81fe2cb1f08",
+  "jar_sha256": "402999c1e27cc9929cb0d44816214aaf8106923be836bfdfee2973828eaf27f8",
+  "source_manifest_sha256": "f69c33dbca1350f4264be460c54c77915fba8669fff0bd7d5d50796abeac0b62",
+  "initial_state_sha256": "37f1d7d2216963894ef6f08a25813588c8f86d751db772d62a28c86a7e418b70",
+  "final_serving_sha256": "660dfb92667a1e1baea0025dc10add0457efd822647c4ee2c6a2f993914483f6",
+  "source_response_sha256": {
+    "9900001": "24fec2cbbbed834d21704a5a3bef0787379be110691dd14bdf3261c18a17ff38",
+    "9900002": "1129823a935639de2924c4c73ae34a6e0c5711fd4631b2e5600756a058df0107",
+    "9900003": "5c81d912fed746da3c35ed5432a7a644d254e0e58d7f6c2fb63e7c1c4320c36a",
+    "9900004": "52decf278849f73f85cf485decd52d9d5e771d8aa5473f7dc643a4886196108d",
+    "9900005": "21151b44354228d60325c2902b82182fea5577919550d2e511ac275c0f0bd39f",
+    "9900006": "42443c4b4bf9e1ada6195920b4f1faaaff26f127c8af8f19818f29b07a2f6c87",
+    "9900007": "f984393b154ba88b9f243ce59a9d0312393d1568b5a5fd2446b89f9812f1430c",
+    "9900008": "a109324e07136ea26b5490165a2640c45d00877a94ec5d1a4d91255e8cab22ad",
+    "9900009": "bede6d24c4558cfad84b6cb7a2298980818de97b5ffdfe0e05d337419cdef8ce",
+    "9900010": "558740b7581027088471a0a7caec60231e9e4bb892b71be657ffad2bbacac746",
+    "9900011": "c040389bf0899809ab409ef567cf205cacadd70c52eafea9baa1fa7b9bc5cc49",
+    "9900012": "d663b88d2dd5f806d2ede2148fe96d41e16b1cd3a5b3246f82b2f171295689ab",
+    "9900013": "7d7d9f080d4e36c097a98766531fcfc47c152455d90dafeeddd9c03dec9eaa4c",
+    "9900014": "1f2192e5df1c863dd4507f742c51c403f35e01c4d99d4493f0fdd02c307e898a",
+    "9900015": "979fd0ab7498500a4dcde92599aa1b976f8d3470446bf82f4682918720d7f6df",
+    "9900016": "a3d80d26c5b649442eb2de0f8b6aa5b88d844b919eb3b0232d07414b54c68d77",
+    "9900017": "38a1d770081d6835af4a71326710ae2237f167383286e67c718bcab44d535994",
+    "9900018": "29b53d1ca5b0b39dc09d637b0a4425b783142492781d5a0a7e5849375ac081e8",
+    "9900019": "6887c2db221d8c2e2736b3d1af4d5ae8897f22f6330d1ba7e8534c8c3c2ed7df",
+    "9900020": "ef7983c620bee7d841782f23d22f04e5736773580b4b55a20aa562cbd0551663"
+  },
+  "protocol": {
+    "source_latency_seconds": 0.2,
+    "loopback_pacing_seconds": 0.05,
+    "normal_repeats": 3,
+    "fault_repeats": 1,
+    "fault_store_id": 9000008,
+    "jvm_max_heap_mib": 512,
+    "jvm_active_processors": 2,
+    "limits": [
+      "20 synthetic stores; minimal serving schema; not production throughput",
+      "End-to-end includes coordinator JVM/Python startup; excludes server startup/migration/seed",
+      "Injected 200ms response delay + 50ms pacing; production pacing remains 1.5 seconds",
+      "Parallel raw fetches may finish out of order; kill can refetch inputs not yet durable",
+      "Writer and database checkpoint remain serial; no parallel DB writes or partitioned steps"
+    ],
+    "container": {
+      "image": "imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4",
+      "image_id": "sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4",
+      "port": 25481,
+      "cpu_limit": 2000000000,
+      "memory_limit": 1073741824
+    }
+  },
+  "totals": {
+    "normal_cases": 27,
+    "completed_reruns": 27,
+    "fault_restart_cases": 18,
+    "coordinator_invocations": 90,
+    "missing_stores": 0,
+    "duplicate_captures": 0,
+    "duplicate_effects": 0,
+    "final_value_mismatches": 0,
+    "final_assessment_counts": {
+      "READY": 16,
+      "PARTIAL": 2,
+      "HELD": 2
+    },
+    "effects_per_case": 34
+  },
+  "normal_summary": [
+    {
+      "chunk_size": 1,
+      "collection_workers": 1,
+      "repeats": 3,
+      "median_seconds": 11.968487000034656,
+      "min_seconds": 11.88506616698578,
+      "max_seconds": 12.030655415961519,
+      "median_job_seconds": 11.116767917,
+      "stores_per_second": 1.671054996336804,
+      "commits": 21,
+      "peak_source_concurrency": 1
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 2,
+      "repeats": 3,
+      "median_seconds": 11.89955191599438,
+      "min_seconds": 11.88341616699472,
+      "max_seconds": 12.160724499961361,
+      "median_job_seconds": 11.04048925,
+      "stores_per_second": 1.6807355555226982,
+      "commits": 21,
+      "peak_source_concurrency": 1
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 4,
+      "repeats": 3,
+      "median_seconds": 11.968820167006925,
+      "min_seconds": 11.915367542009335,
+      "max_seconds": 12.000074582989328,
+      "median_job_seconds": 11.097664833,
+      "stores_per_second": 1.6710084804458596,
+      "commits": 21,
+      "peak_source_concurrency": 1
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 1,
+      "repeats": 3,
+      "median_seconds": 12.022488833987154,
+      "min_seconds": 11.832021874957718,
+      "max_seconds": 12.198032999993302,
+      "median_job_seconds": 11.1206735,
+      "stores_per_second": 1.6635490601131357,
+      "commits": 5,
+      "peak_source_concurrency": 1
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 2,
+      "repeats": 3,
+      "median_seconds": 9.027003124996554,
+      "min_seconds": 8.861182374996133,
+      "max_seconds": 9.227845749992412,
+      "median_job_seconds": 8.119421708,
+      "stores_per_second": 2.2155747287400693,
+      "commits": 5,
+      "peak_source_concurrency": 2
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 4,
+      "repeats": 3,
+      "median_seconds": 7.452878791023977,
+      "min_seconds": 7.2755208750022575,
+      "max_seconds": 7.557331458025146,
+      "median_job_seconds": 6.602511,
+      "stores_per_second": 2.68352680364095,
+      "commits": 5,
+      "peak_source_concurrency": 4
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 1,
+      "repeats": 3,
+      "median_seconds": 12.077176875027362,
+      "min_seconds": 12.055676666961517,
+      "max_seconds": 12.283696416008752,
+      "median_job_seconds": 11.223436875,
+      "stores_per_second": 1.6560161540198266,
+      "commits": 3,
+      "peak_source_concurrency": 1
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 2,
+      "repeats": 3,
+      "median_seconds": 8.186178041971289,
+      "min_seconds": 8.160850500047673,
+      "max_seconds": 8.308331459003966,
+      "median_job_seconds": 7.364442791,
+      "stores_per_second": 2.443142562677987,
+      "commits": 3,
+      "peak_source_concurrency": 2
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 4,
+      "repeats": 3,
+      "median_seconds": 6.79760070797056,
+      "min_seconds": 6.646924457978457,
+      "max_seconds": 6.928931333008222,
+      "median_job_seconds": 5.890266333,
+      "stores_per_second": 2.9422145929443757,
+      "commits": 3,
+      "peak_source_concurrency": 4
+    }
+  ],
+  "normal_samples": [
+    {
+      "chunk_size": 1,
+      "collection_workers": 2,
+      "repeat": 1,
+      "seconds": 12.160724499961361,
+      "job_seconds": 11.302578584
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 1,
+      "repeat": 1,
+      "seconds": 12.055676666961517,
+      "job_seconds": 11.223436875
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 2,
+      "repeat": 1,
+      "seconds": 8.308331459003966,
+      "job_seconds": 7.409752792
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 2,
+      "repeat": 1,
+      "seconds": 9.227845749992412,
+      "job_seconds": 8.323747792
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 4,
+      "repeat": 1,
+      "seconds": 11.968820167006925,
+      "job_seconds": 11.097664833
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 4,
+      "repeat": 1,
+      "seconds": 6.646924457978457,
+      "job_seconds": 5.765134875
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 4,
+      "repeat": 1,
+      "seconds": 7.452878791023977,
+      "job_seconds": 6.602511
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 1,
+      "repeat": 1,
+      "seconds": 12.030655415961519,
+      "job_seconds": 11.15796
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 1,
+      "repeat": 1,
+      "seconds": 12.198032999993302,
+      "job_seconds": 11.275131375
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 1,
+      "repeat": 2,
+      "seconds": 12.283696416008752,
+      "job_seconds": 11.37634675
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 2,
+      "repeat": 2,
+      "seconds": 8.186178041971289,
+      "job_seconds": 7.364442791
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 1,
+      "repeat": 2,
+      "seconds": 11.968487000034656,
+      "job_seconds": 11.116767917
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 2,
+      "repeat": 2,
+      "seconds": 11.89955191599438,
+      "job_seconds": 11.04048925
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 4,
+      "repeat": 2,
+      "seconds": 7.2755208750022575,
+      "job_seconds": 6.4128655
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 4,
+      "repeat": 2,
+      "seconds": 11.915367542009335,
+      "job_seconds": 11.0464165
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 4,
+      "repeat": 2,
+      "seconds": 6.928931333008222,
+      "job_seconds": 6.009520167
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 2,
+      "repeat": 2,
+      "seconds": 8.861182374996133,
+      "job_seconds": 8.014551042
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 1,
+      "repeat": 2,
+      "seconds": 12.022488833987154,
+      "job_seconds": 11.1206735
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 4,
+      "repeat": 3,
+      "seconds": 12.000074582989328,
+      "job_seconds": 11.146333542
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 4,
+      "repeat": 3,
+      "seconds": 7.557331458025146,
+      "job_seconds": 6.701449625
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 4,
+      "repeat": 3,
+      "seconds": 6.79760070797056,
+      "job_seconds": 5.890266333
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 2,
+      "repeat": 3,
+      "seconds": 9.027003124996554,
+      "job_seconds": 8.119421708
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 2,
+      "repeat": 3,
+      "seconds": 11.88341616699472,
+      "job_seconds": 11.017325584
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 2,
+      "repeat": 3,
+      "seconds": 8.160850500047673,
+      "job_seconds": 7.281366125
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 1,
+      "repeat": 3,
+      "seconds": 11.832021874957718,
+      "job_seconds": 10.943337541
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 1,
+      "repeat": 3,
+      "seconds": 12.077176875027362,
+      "job_seconds": 11.157895667
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 1,
+      "repeat": 3,
+      "seconds": 11.88506616698578,
+      "job_seconds": 11.032856709
+    }
+  ],
+  "fault_results": [
+    {
+      "chunk_size": 1,
+      "collection_workers": 1,
+      "boundary": "after_spool",
+      "committed_before": 7,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.837207790988032,
+      "snapshot_posts_before": 7,
+      "snapshot_posts_restart": 13,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 2,
+      "boundary": "after_spool",
+      "committed_before": 7,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.756782124983147,
+      "snapshot_posts_before": 7,
+      "snapshot_posts_restart": 13,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 4,
+      "boundary": "after_spool",
+      "committed_before": 7,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.5436082080123015,
+      "snapshot_posts_before": 7,
+      "snapshot_posts_restart": 13,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 1,
+      "boundary": "after_spool",
+      "committed_before": 5,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 8.080083832959644,
+      "snapshot_posts_before": 5,
+      "snapshot_posts_restart": 15,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 2,
+      "boundary": "after_spool",
+      "committed_before": 5,
+      "durable_after_child_exit": 9,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 6.095998540986329,
+      "snapshot_posts_before": 5,
+      "snapshot_posts_restart": 15,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 4,
+      "boundary": "after_spool",
+      "committed_before": 5,
+      "durable_after_child_exit": 8,
+      "source_calls": 21,
+      "extra_source_calls": 1,
+      "restart_seconds": 5.286867292015813,
+      "snapshot_posts_before": 5,
+      "snapshot_posts_restart": 15,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 1,
+      "boundary": "after_spool",
+      "committed_before": 0,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 9.568620208010543,
+      "snapshot_posts_before": 0,
+      "snapshot_posts_restart": 20,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 2,
+      "boundary": "after_spool",
+      "committed_before": 0,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.041584582999349,
+      "snapshot_posts_before": 0,
+      "snapshot_posts_restart": 20,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 4,
+      "boundary": "after_spool",
+      "committed_before": 0,
+      "durable_after_child_exit": 7,
+      "source_calls": 21,
+      "extra_source_calls": 1,
+      "restart_seconds": 5.938251332961954,
+      "snapshot_posts_before": 0,
+      "snapshot_posts_restart": 20,
+      "extra_snapshot_posts": 0,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 1,
+      "boundary": "after_apply",
+      "committed_before": 7,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.641766167012975,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 13,
+      "extra_snapshot_posts": 1,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 2,
+      "boundary": "after_apply",
+      "committed_before": 7,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.605317041045055,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 13,
+      "extra_snapshot_posts": 1,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 1,
+      "collection_workers": 4,
+      "boundary": "after_apply",
+      "committed_before": 7,
+      "durable_after_child_exit": 8,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.623941708996426,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 13,
+      "extra_snapshot_posts": 1,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 1,
+      "boundary": "after_apply",
+      "committed_before": 5,
+      "durable_after_child_exit": 10,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 7.248197624983732,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 15,
+      "extra_snapshot_posts": 3,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 2,
+      "boundary": "after_apply",
+      "committed_before": 5,
+      "durable_after_child_exit": 10,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 5.650660083047114,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 15,
+      "extra_snapshot_posts": 3,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 5,
+      "collection_workers": 4,
+      "boundary": "after_apply",
+      "committed_before": 5,
+      "durable_after_child_exit": 10,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 4.819905708020087,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 15,
+      "extra_snapshot_posts": 3,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 1,
+      "boundary": "after_apply",
+      "committed_before": 0,
+      "durable_after_child_exit": 10,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 8.060585250030272,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 20,
+      "extra_snapshot_posts": 8,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 2,
+      "boundary": "after_apply",
+      "committed_before": 0,
+      "durable_after_child_exit": 10,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 5.897191666997969,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 20,
+      "extra_snapshot_posts": 8,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    },
+    {
+      "chunk_size": 10,
+      "collection_workers": 4,
+      "boundary": "after_apply",
+      "committed_before": 0,
+      "durable_after_child_exit": 10,
+      "source_calls": 20,
+      "extra_source_calls": 0,
+      "restart_seconds": 4.969267624954227,
+      "snapshot_posts_before": 8,
+      "snapshot_posts_restart": 20,
+      "extra_snapshot_posts": 8,
+      "duplicate_effects": 0,
+      "pending": 0,
+      "final_capture_count": 20,
+      "final_effect_count": 34
+    }
+  ],
+  "checks": {
+    "runtime_commit": "2fe2b0e3",
+    "mandatory_checks": [
+      "spotlessApply",
+      "build",
+      "test"
+    ],
+    "batch": {
+      "tests": 855,
+      "passed": 835,
+      "skipped": 20,
+      "failed": 0
+    },
+    "api": {
+      "tests": 578,
+      "passed": 577,
+      "skipped": 1,
+      "failed": 0,
+      "cached": true
+    },
+    "core": {
+      "tests": 2775,
+      "passed": 2775,
+      "failed": 0,
+      "cached": true
+    },
+    "python_scripts": {
+      "tests": 356,
+      "passed": 323,
+      "skipped": 33,
+      "failed": 0
+    },
+    "comparison_harness": {
+      "tests": 7,
+      "failed": 0
+    },
+    "database_guard": {
+      "tests": 2,
+      "failed": 0
+    }
+  }
+}
