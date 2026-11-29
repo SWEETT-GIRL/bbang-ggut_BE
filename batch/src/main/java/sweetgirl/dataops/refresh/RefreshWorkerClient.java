@@ -3,6 +3,7 @@ package sweetgirl.dataops.refresh;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import tools.jackson.databind.JsonNode;
@@ -52,8 +53,12 @@ public class RefreshWorkerClient {
     }
 
     public void prepareContexts() throws Exception {
+        prepareContexts(workRepository.pendingTargets(options.runId()));
+    }
+
+    private void prepareContexts(List<Map<String, Object>> pending) throws Exception {
         Path targets = options.workDir().resolve("recovery-targets.json");
-        write(targets, workRepository.pendingTargets(options.runId()));
+        write(targets, pending);
         requireSuccess(run(new ProcessBuilder(options.python(), options.worker().toString(), "--server", options.server(),
             "--prepare-context", targets.toString(), "--context-dir", options.workDir().resolve("context").toString()),
             (long)options.maxSeconds()+180), "Recovery context preparation failed");
@@ -67,8 +72,10 @@ public class RefreshWorkerClient {
         requireSuccess(run(new ProcessBuilder(options.python(),options.worker().toString(),"--server",options.server(),
             "--renew-expired",request.toString(),"--receipt",response.toString()),180), "Expired observation renewal incomplete");
         workRepository.requireRenewed(options.runId(),previous,read(response));
-        prepareContexts();
-        return workRepository.workAtOrdinal(options.runId(),previous.ordinal());
+        RefreshWorkRepository.Work renewed = workRepository.workAtOrdinal(options.runId(),previous.ordinal());
+        prepareContexts(List.of(Map.of("storeId",renewed.storeId(),"source","NAVER", "externalId",renewed.externalId(),
+            "observationId",renewed.captureId().toString())));
+        return renewed;
     }
 
     private JsonNode invoke(RefreshWorkRepository.Work target, String phase, String digest) throws Exception {
@@ -79,7 +86,7 @@ public class RefreshWorkerClient {
         ProcessBuilder builder = new ProcessBuilder(options.python(),options.worker().toString(),"--server",options.server(),
             "--phase",phase,"--request",request.toString(),"--receipt",receipt.toString(),
             "--context-file",options.workDir().resolve("context").resolve(target.captureId()+".json").toString());
-        if (digest != null) builder.command().addAll(java.util.List.of("--expected-digest",digest));
+        if (digest != null) builder.command().addAll(List.of("--expected-digest",digest));
         requireSuccess(run(builder,180), "Store " + target.storeId() + " " + phase + " incomplete");
         return read(receipt);
     }

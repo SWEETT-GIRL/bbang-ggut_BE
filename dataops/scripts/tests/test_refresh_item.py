@@ -158,16 +158,30 @@ class RefreshItemTest(unittest.TestCase):
             held={'captureId':old_id,'assessment':'READY','automaticApply':{'held':1,'items':[{'status':'HELD','reason':'VALUE_DRIFTED'}]}}
             spool.acknowledge(old,held)
             request=dict(storeId=1,source='NAVER',externalId='2',observationId=new_id,attemptSeq=2)
+            context_dir=Path(directory)/'context'
+            context_dir.mkdir()
+            unrelated=context_dir/'00000000-0000-0000-0000-000000000004.json'
+            unrelated.write_text(json.dumps({'identity':dict(storeId=9,source='NAVER',externalId='10'),
+                                            'recovery':None},indent=2))
+            os.utime(unrelated,ns=(1_000_000_000,1_000_000_000))
+            unchanged=(unrelated.read_bytes(),unrelated.stat().st_mtime_ns)
             with patch.object(refresh_item.sync_worker,'safe_server'), patch.object(refresh_item.time,'sleep'), \
                  patch.object(refresh_item.sync_worker,'fetch_place',return_value=refresh_item.sync_worker.FetchResult({},False,'SUCCESS')), \
                  patch.object(refresh_item.sync_worker,'submit_retained',return_value={**held,'captureId':new_id}):
-                refresh_item.prepare_context([request],Path(directory)/'context')
+                for _ in range(2):
+                    refresh_item.prepare_context([request],context_dir)
+                    context=json.loads((context_dir/f'{new_id}.json').read_text())
+                    self.assertEqual(context['identity'],dict(storeId=1,source='NAVER',externalId='2'))
+                    self.assertEqual(tuple(context['recovery'][key] for key in
+                                           ('parentCaptureId','originCaptureId','attempts','startedAt')), (old_id,old_id,3,1))
+                    self.assertEqual((unrelated.read_bytes(),unrelated.stat().st_mtime_ns),unchanged)
                 with patch.object(refresh_item.HoldRecovery, '__init__', autospec=True, side_effect=lambda instance, spool, now, scan: (
                         setattr(instance,'spool',spool),setattr(instance,'latest',{}))[-1]) as initialize:
-                    refresh_item.execute('http://localhost',request,Path(directory)/'receipt.txt',Path(directory)/'context'/f'{new_id}.json')
+                    refresh_item.execute('http://localhost',request,Path(directory)/'receipt.txt',context_dir/f'{new_id}.json')
                     self.assertFalse(initialize.call_args.kwargs['scan'])
             recovery=spool.read(spool.path(new_id))['recovery']
-            self.assertEqual((recovery['originCaptureId'],recovery['attempts'],recovery['startedAt']), (old_id,3,1))
+            self.assertEqual((recovery['parentCaptureId'],recovery['originCaptureId'],recovery['attempts'],recovery['startedAt']),
+                             (old_id,old_id,3,1))
             self.assertEqual(recovery['status'],'EXPIRED')
 
     def test_replay_preserves_capture_without_refetch_after_lost_ack(self):

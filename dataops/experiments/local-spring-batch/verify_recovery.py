@@ -107,7 +107,16 @@ def run_case(jar,output,scenario):
         assert replay['returncode']==0 and replay['fetch_calls']==0 and replay['snapshot_posts']==0
         assert replay['database']['effect_count']==34
         comparison.verify_chunk_completion(replay)
-        result=dict(scenario=scenario,phases=phases,history=history,validated=True)
+        contexts=[json.loads(line)['targets'] for line in (directory/'resumed/context-preparations.jsonl').read_text().splitlines()]
+        assert len(contexts[0])==15,contexts
+        if scenario=='expired_after_spool':
+            expected=[dict(storeId=current['store_id'],source='NAVER',externalId=current['external_id'],
+                           observationId=str(current['capture_id']))]
+            assert contexts[1:]==[expected],contexts
+        else:
+            assert len(contexts)==1,contexts
+            assert sum(target['observationId']==str(current['capture_id']) for target in contexts[0])==1,contexts
+        result=dict(scenario=scenario,phases=phases,history=history,context_preparations=contexts,validated=True)
         baseline.save(directory/'result.json',result)
         return result
     finally:

@@ -51,6 +51,17 @@ def observed_send(session, request, **kwargs):
 
 
 requests.Session.send = observed_send
+original_prepare_context = refresh_item.prepare_context
+
+
+def observed_prepare_context(targets, context_directory):
+    original_prepare_context(targets, context_directory)
+    with (directory/'context-preparations.jsonl').open('a') as output:
+        output.write(json.dumps({'targets': targets})+'\n')
+        output.flush(); os.fsync(output.fileno())
+
+
+refresh_item.prepare_context = observed_prepare_context
 original_spool = refresh_item.CaptureSpool
 
 
