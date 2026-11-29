@@ -28,6 +28,7 @@ class BatchExecutionTest(unittest.TestCase):
         execution = journal.WorkflowRun(self.directory, 'freshness-refresh')
         with execution:
             execution.record['items'] = {'auto_apply_applied': 91, 'auto_apply_unknown': 1, 'auto_apply_excluded': 2, 'proposal_id': 1234,
+                                        'image_sync_pending': 3, 'store_image_sync_pending': 1,
                                         'recovery_attempted': 9, 'hold_permission_required': 9,
                                         'recovery_menu_decision_required': 1, 'recovery_pending': 10,
                                         'menu_fallback_completed': 2, 'menu_source_not_provided': 5,
@@ -39,6 +40,8 @@ class BatchExecutionTest(unittest.TestCase):
         self.assertIn('result="auto_apply_applied"} 91', metrics)
         self.assertIn('result="auto_apply_unknown"} 1', metrics)
         self.assertIn('result="auto_apply_excluded"} 2', metrics)
+        self.assertIn('result="image_sync_pending"} 3', metrics)
+        self.assertIn('result="store_image_sync_pending"} 1', metrics)
         self.assertNotIn('proposal_id', metrics)
         self.assertIn('result="recovery_attempted"} 9', metrics)
         self.assertIn('result="hold_permission_required"} 9', metrics)

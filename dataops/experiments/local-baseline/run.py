@@ -216,12 +216,12 @@ class Source(BaseHTTPRequestHandler):
         pass
 
 
-def start_app(jar, directory):
+def start_app(jar, directory, extra_env=None):
     port = free_port()
     log = (directory / 'server.log').open('w')
     proc = subprocess.Popen(java_command(jar, 'sweetgirl.dataops.DataopsApplication') + [
         '--spring.profiles.active=prod', '--spring.config.import=', '--server.address=127.0.0.1',
-        f'--server.port={port}'], cwd=directory, env=clean_env(), stdout=log, stderr=subprocess.STDOUT)
+        f'--server.port={port}'], cwd=directory, env={**clean_env(), **(extra_env or {})}, stdout=log, stderr=subprocess.STDOUT)
     url = f'http://127.0.0.1:{port}'
     session = requests.Session()
     session.trust_env = False

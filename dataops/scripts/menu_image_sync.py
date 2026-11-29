@@ -1,6 +1,5 @@
-"""메뉴·가게 이미지 요청을 재전송하고 실제 처리·정리 완료를 확인한다."""
+"""메뉴·가게 이미지 요청을 보내고 백엔드에 저장된 요청의 접수 영수증을 확인한다."""
 import os
-import time
 from urllib.parse import urlparse
 
 import requests
@@ -45,7 +44,20 @@ def _verify(receipt, request):
     return receipt
 
 
-def synchronize(server, capture_id, timeout_seconds=120, poll_seconds=2):
+def _pending(receipt):
+    return receipt['status'] not in ('COMPLETED', 'HELD', 'SUPERSEDED') or receipt['cleanupPending'] > 0
+
+
+def _counts(receipts, holds):
+    terminal = [receipt for receipt in receipts if not _pending(receipt)]
+    return {'requested': len(receipts), 'pending': len(receipts) - len(terminal),
+            'completed': sum(receipt['status'] == 'COMPLETED' for receipt in terminal),
+            'held': sum(hold.get('reason') != 'IMAGE_NOT_PROVIDED' for hold in holds)
+                    + sum(receipt['status'] in ('HELD', 'SUPERSEDED') for receipt in terminal),
+            'notProvided': sum(hold.get('reason') == 'IMAGE_NOT_PROVIDED' for hold in holds)}
+
+
+def submit_requests(server, capture_id):
     configured = configuration()
     if configured is None:
         return None
@@ -60,49 +72,25 @@ def synchronize(server, capture_id, timeout_seconds=120, poll_seconds=2):
     if not isinstance(plan.get('storeRequests', []), list) or not isinstance(plan.get('storeHolds', []), list):
         raise ValueError('Invalid store image plan')
     results = {}
-    pending = {}
-    operations = [(request, endpoint, 'menu') for request in plan['requests']]
-    operations += [(request, endpoint.replace('/menu-images', '/store-images'), 'store')
+    operations = [(request, endpoint, 'MENU') for request in plan['requests']]
+    operations += [(request, endpoint.replace('/menu-images', '/store-images'), 'STORE')
                    for request in plan.get('storeRequests', [])]
     for request, target_endpoint, target in operations:
         request_id = request['requestId']
-        if request_id in pending:
+        if not isinstance(request_id, str) or not request_id:
+            raise ValueError('Missing request identity in image plan')
+        if request_id in results:
             raise ValueError('Duplicate request identity in image plan')
         receipt = _verify(_body(requests.post(target_endpoint, headers=headers, json=request, timeout=30,
                                               allow_redirects=False), (200, 202)), request)
-        receipt['targetType'] = target.upper()
-        results[request_id] = receipt
-        pending[request_id] = (request, target_endpoint, target)
-    deadline = time.monotonic() + timeout_seconds
-    while pending:
-        for request_id, (request, target_endpoint, target) in list(pending.items()):
-            receipt = results[request_id]
-            if receipt['status'] in ('COMPLETED', 'HELD', 'SUPERSEDED') and receipt['cleanupPending'] == 0:
-                del pending[request_id]
-                continue
-            results[request_id] = _verify(_body(requests.get(f'{target_endpoint}/{request_id}', headers=headers,
-                                                            timeout=15, allow_redirects=False), (200,)), request)
-            results[request_id]['targetType'] = target.upper()
-            refreshed = results[request_id]
-            if refreshed['status'] in ('COMPLETED', 'HELD', 'SUPERSEDED') and refreshed['cleanupPending'] == 0:
-                del pending[request_id]
-        if pending:
-            if time.monotonic() >= deadline:
-                raise RuntimeError('Images are still pending; restart resumes the same requests')
-            time.sleep(poll_seconds)
+        results[request_id] = {**receipt, 'targetType': target}
     receipts = list(results.values())
     all_holds = [dict(hold, targetType='MENU') for hold in plan['holds']]
     all_holds += [dict(hold, targetType='STORE') for hold in plan.get('storeHolds', [])]
     if plan.get('reason'):
         all_holds.append({'targetType': 'MENU', 'reason': plan['reason']})
-    def counts(target_receipts, holds):
-        return {'requested': len(target_receipts),
-                'completed': sum(receipt['status'] == 'COMPLETED' for receipt in target_receipts),
-                'held': sum(hold.get('reason') != 'IMAGE_NOT_PROVIDED' for hold in holds)
-                        + sum(receipt['status'] in ('HELD', 'SUPERSEDED') for receipt in target_receipts),
-                'notProvided': sum(hold.get('reason') == 'IMAGE_NOT_PROVIDED' for hold in holds)}
-    by_target = {target.lower(): counts([r for r in receipts if r['targetType'] == target],
-                                       [h for h in all_holds if h['targetType'] == target])
+    by_target = {target.lower(): _counts([r for r in receipts if r['targetType'] == target],
+                                        [h for h in all_holds if h['targetType'] == target])
                  for target in ('MENU', 'STORE')}
-    return {'captureId': capture_id, **counts(receipts, all_holds), 'byTarget': by_target,
-            'pending': 0, 'reason': plan.get('reason'), 'holds': all_holds, 'items': receipts}
+    return {'captureId': capture_id, **_counts(receipts, all_holds), 'byTarget': by_target,
+            'reason': plan.get('reason'), 'holds': all_holds, 'items': receipts}

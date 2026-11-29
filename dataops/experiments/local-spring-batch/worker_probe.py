@@ -21,7 +21,8 @@ baseline_probe = importlib.util.module_from_spec(spec); spec.loader.exec_module(
 source = os.environ['REFRESH_EXPERIMENT_SOURCE']
 server = sys.argv[sys.argv.index('--server')+1]
 allowed = set()
-for url in (source, server):
+image_server = os.environ.get('WAS_SERVER_URL') if os.environ.get('DATAOPS_IMAGE_SYNC_ENABLED') == 'true' else None
+for url in (source, server, *([image_server] if image_server is not None else [])):
     parsed = urlsplit(url)
     if parsed.scheme != 'http' or parsed.hostname != '127.0.0.1' or not parsed.port:
         raise ValueError('Experiment requires explicit loopback endpoints')

@@ -6,19 +6,28 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class RefreshReceiptTest {
-    @Test void images_must_finish_before_the_item_checkpoint() {
-        tools.jackson.databind.node.ObjectNode receipt = receipt();
-        tools.jackson.databind.node.ObjectNode images = receipt.putObject("imageSync");
-        images.put("captureId", "one").put("pending", 1).put("held", 0);
-        images.putArray("items");
-        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).isInstanceOf(IllegalStateException.class);
-        images.put("pending", 0);
-        images.withArray("items").addObject().put("status", "CLEANUP").put("cleanupPending", 1);
-        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).isInstanceOf(IllegalStateException.class);
-        images.putArray("items").addObject().put("status", "COMPLETED").put("cleanupPending", 0);
+    @Test void admitted_images_do_not_change_metadata_outcome() {
+        var receipt = receipt();
+        var images = receipt.putObject("imageSync").put("captureId", "one").put("requested", 2).put("pending", 2);
+        var items = images.putArray("items");
+        var first = items.addObject().put("requestId", "image-one").put("status", "RETRY").put("cleanupPending", 0);
+        items.addObject().put("requestId", "image-two").put("status", "CLEANUP").put("cleanupPending", 1);
         assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("READY");
-        images.put("held", 1);
-        assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("HELD");
+        first.put("status", "HELD");
+        images.put("pending", 1).put("held", 1);
+        assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("READY");
+    }
+
+    @Test void invalid_image_admission_is_never_checkpointed() {
+        var receipt = receipt();
+        var images = receipt.putObject("imageSync").put("captureId", "one").put("requested", 1).put("pending", 1);
+        var items = images.putArray("items");
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).hasMessage("Invalid image admission receipt");
+        var image = items.addObject().put("requestId", "image-one").put("status", "UNKNOWN").put("cleanupPending", 0);
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).hasMessage("Image operation was not confirmed by the backend");
+        image.put("status", "QUEUED");
+        images.put("pending", 0);
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).hasMessage("Image admission totals disagree");
     }
     private final ObjectMapper mapper = new ObjectMapper();
     private tools.jackson.databind.node.ObjectNode receipt() {

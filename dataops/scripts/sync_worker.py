@@ -200,8 +200,8 @@ def submit_retained(server, record, auto_apply=False):
             raise ValueError("automatic apply exclusion totals disagree")
         result = {**result, "automaticApply": applied}
         if applied['failed'] == 0 and applied['unknown'] == 0 and applied.get('observationHold') is None:
-            from menu_image_sync import synchronize
-            images = synchronize(server, request['observationId'])
+            from menu_image_sync import submit_requests
+            images = submit_requests(server, request['observationId'])
             if images is not None:
                 result['imageSync'] = images
     return result

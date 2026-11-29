@@ -18,7 +18,7 @@ class SyncCaptureTest(unittest.TestCase):
         response.json.return_value = {'data': applied}
         with patch.object(worker, 'submit_snapshot', return_value={'captureId': 'capture'}), \
                 patch.object(worker.requests, 'post', return_value=response), \
-                patch('menu_image_sync.synchronize') as images:
+                patch('menu_image_sync.submit_requests') as images:
             result = worker.submit_retained('http://unused', {'request': request}, auto_apply=True)
             images.assert_not_called()
             self.assertEqual(result['automaticApply']['observationHold'], 'OBSERVATION_EXPIRED')
