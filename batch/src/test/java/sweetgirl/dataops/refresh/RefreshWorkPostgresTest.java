@@ -1,6 +1,7 @@
 package sweetgirl.dataops.refresh;
 
 import static org.assertj.core.api.Assertions.*;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -9,17 +10,26 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.parameters.JobParametersBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import sweetgirl.dataops.sync.repository.StoreSyncStateRepository;
+import tools.jackson.databind.JsonNode;
 
 @EnabledIfEnvironmentVariable(named="DATAOPS_REFRESH_TEST_URL", matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/[a-z0-9_]+")
 class RefreshWorkPostgresTest {
+    @org.junit.jupiter.api.io.TempDir Path root;
     private JdbcTemplate admin;
     private JdbcTemplate jdbc;
     private DriverManagerDataSource source;
@@ -75,6 +85,70 @@ class RefreshWorkPostgresTest {
             assertThat(work.finish(runId)).containsEntry("pending",0L).containsEntry("held",2L);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM store_sync_state WHERE refresh_run_id IS NOT NULL",Long.class)).isZero();
         }
+    }
+
+    @Test void metrics_follow_committed_policy_outcome_instead_of_raw_assessment() throws Exception {
+        try (var work = new RefreshWorkRepository(source.getConnection())) {
+            work.plan(runId,4,"http://localhost:1",workDir);
+            work.complete(runId,work.next(runId).orElseThrow(),"HELD",
+                "{\"assessment\":\"READY\",\"changed\":true,\"automaticApply\":{\"held\":1}}");
+            work.complete(runId,work.next(runId).orElseThrow(),"HELD","{\"assessment\":\"PARTIAL\",\"changed\":true}");
+            work.complete(runId,work.next(runId).orElseThrow(),"PARTIAL","{\"assessment\":\"PARTIAL\",\"changed\":true}");
+            work.complete(runId,work.next(runId).orElseThrow(),"READY","{\"assessment\":\"READY\",\"changed\":true}");
+            assertThat(work.metrics(runId)).containsEntry("held",2L).containsEntry("partial",1L)
+                .containsEntry("changed",1L).containsEntry("attempted",4L).containsEntry("auto_apply_held",1L);
+            assertThat(work.finish(runId)).containsEntry("held",2L).containsEntry("partial",1L);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"recover-retained,3", "recover-retained,4", "refresh-items,3", "refresh-items,1", "budget,4"})
+    void source_exit_is_preserved_in_process_status_and_persisted_step_diagnostics(String phase, int code) throws Exception {
+        Path worker = root.resolve("worker.py");
+        java.nio.file.Files.writeString(worker,"import sys\nsys.exit(0 if '--prepare-context' in sys.argv else " + code + ")\n");
+        var options = new RefreshBatchMain.Options(runId,1,"http://localhost:1",root,"python3",worker,
+            List.of(),root.resolve("spool"),phase.equals("budget") ? 0.000001 : 60, phase.equals("recover-retained") ? worker : null);
+        assertThat(RefreshBatchMain.execute(options,source)).isEqualTo(code);
+        var summary = CyclePlan.JSON.readTree(java.nio.file.Files.readString(root.resolve("summary.json")));
+        assertThat(summary.path("jobStatus").asString()).isEqualTo("FAILED");
+        assertThat(summary.path("pending").asLong()).isEqualTo(1);
+        String stepName = phase.equals("budget") ? "refresh-items" : phase;
+        var failed = java.util.stream.StreamSupport.stream(summary.path("steps").spliterator(),false)
+            .filter(step -> step.path("name").asString().equals(stepName)).findFirst().orElseThrow();
+        assertThat(failed.path("exit_code").asInt()).isEqualTo(code);
+        var repository = RefreshBatchMain.repository(source,new org.springframework.jdbc.support.JdbcTransactionManager(source));
+        var persisted = repository.getLastJobExecution("dataops-refresh",
+            new org.springframework.batch.core.job.parameters.JobParametersBuilder().addString("runId",runId.toString()).toJobParameters());
+        persisted = repository.getJobExecution(persisted.getId());
+        assertThat(persisted.getStepExecutions().stream().filter(step -> step.getStepName().equals(stepName)).findFirst().orElseThrow()
+            .getExecutionContext().getInt("sourceExitCode")).isEqualTo(code);
+    }
+
+    @Test
+    @Timeout(20)
+    void successful_worker_without_collection_receipt_fails_and_keeps_original_work_pending() throws Exception {
+        Path worker = root.resolve("worker.py");
+        Files.writeString(worker,"import sys\nsys.exit(0)\n");
+        RefreshBatchMain.Options options = new RefreshBatchMain.Options(runId,1,"http://localhost:1",root,"python3",worker,
+            List.of(),root.resolve("spool"),60,null);
+
+        assertThat(RefreshBatchMain.execute(options,source)).isEqualTo(1);
+
+        JsonNode summary = CyclePlan.JSON.readTree(Files.readString(root.resolve("summary.json")));
+        assertThat(summary.path("jobStatus").asString()).isEqualTo("FAILED");
+        assertThat(summary.path("pending").asLong()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_run_item WHERE outcome='PENDING'",Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM store_sync_state WHERE refresh_run_id IS NOT NULL",Long.class)).isEqualTo(1);
+        JobRepository repository = RefreshBatchMain.repository(source,new JdbcTransactionManager(source));
+        JobExecution latest = repository.getLastJobExecution("dataops-refresh",
+            new JobParametersBuilder().addString("runId",runId.toString()).toJobParameters());
+        JobExecution persisted = repository.getJobExecution(latest.getId());
+        assertThat(persisted.getStatus()).isEqualTo(BatchStatus.FAILED);
+        StepExecution failed = persisted.getStepExecutions().stream()
+            .filter(step -> step.getStepName().equals("refresh-items")).findFirst().orElseThrow();
+        assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(failed.getExecutionContext().getInt("sourceExitCode")).isEqualTo(1);
+        assertThat(failed.getWriteCount()).isZero();
     }
 
     @Test void concurrent_coordinator_and_changed_parameters_are_rejected() throws Exception {
