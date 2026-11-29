@@ -12,6 +12,12 @@ on:
       - 'infra/kafka/**'
       - '.github/workflows/cd-kafka-prod.yml'
   workflow_dispatch:
+    inputs:
+      topology:
+        description: Kafka topology to provision
+        type: choice
+        options: [single, ha]
+        default: single
 
 permissions:
   contents: read
@@ -23,17 +29,48 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    outputs:
+      single: ${{ steps.scope.outputs.single }}
+      ha: ${{ steps.scope.outputs.ha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Check Kafka deployment files
         run: |
           bash -n infra/kafka/deploy.sh
+          bash -n infra/kafka/ha/deploy.sh
           KAFKA_PRIVATE_IP=192.0.2.10 docker compose -f infra/kafka/compose.yaml config --quiet
+          KAFKA_PRIVATE_IP=192.0.2.10 KAFKA_NODE_ID=1 KAFKA_CLUSTER_ID=Y2x1c3Rlci1leGFtcGxlMQ \
+            KAFKA_QUORUM_VOTERS=1@192.0.2.10:29095,2@192.0.2.11:29095,3@192.0.2.12:29095 \
+            docker compose -f infra/kafka/ha/compose.yaml config --quiet
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color .github/workflows/cd-kafka-prod.yml
+      - name: Select topology without restarting the other cluster
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          TOPOLOGY: ${{ inputs.topology }}
+        run: |
+          single=false
+          ha=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            case "$TOPOLOGY" in single) single=true ;; ha) ha=true ;; esac
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ -n $(git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- infra/kafka/compose.yaml infra/kafka/deploy.sh) ]]; then
+              single=true
+            fi
+            if [[ -n $(git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- infra/kafka/ha/) ]]; then
+              ha=true
+            fi
+          fi
+          printf 'single=%s\nha=%s\n' "$single" "$ha" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: validate
-    if: github.ref == 'refs/heads/develop-v2' && github.event_name != 'pull_request'
+    if: >-
+      github.ref == 'refs/heads/develop-v2' &&
+      (needs.validate.outputs.single == 'true' ||
+       (needs.validate.outputs.ha == 'true' && vars.KAFKA_HA_PROVISION_ENABLED == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -44,9 +81,14 @@ jobs:
           BROKER_KEY: ${{ secrets.PROD_REDIS_SSH_KEY || secrets.PROD_SSH_KEY }}
           BASTION_HOST: ${{ secrets.PROD_BASTION_HOST }}
           BROKER_HOST: ${{ secrets.PROD_REDIS_HOST }}
+          REPLICA_HOST: ${{ secrets.PROD_REDIS_REPLICA_HOST }}
+          THIRD_HOST: ${{ secrets.PROD_REDIS_SENTINEL_HOST }}
           BASTION_USER: ${{ secrets.PROD_SSH_USER }}
           BROKER_USER: ${{ vars.PROD_REDIS_SSH_USER || 'ubuntu' }}
           KNOWN_HOSTS: ${{ secrets.PROD_REDIS_KNOWN_HOSTS }}
+          DEPLOY_SINGLE: ${{ needs.validate.outputs.single }}
+          PROVISION_HA: ${{ needs.validate.outputs.ha == 'true' && vars.KAFKA_HA_PROVISION_ENABLED == 'true' }}
+          CLUSTER_ID: ${{ vars.KAFKA_HA_CLUSTER_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -82,9 +124,47 @@ jobs:
             ConnectTimeout 15
           EOF
 
-          remote_dir="kafka/${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          # shellcheck disable=SC2029
-          ssh kafka-broker "install -d -m 700 ~/$remote_dir"
-          scp infra/kafka/compose.yaml infra/kafka/deploy.sh "kafka-broker:$remote_dir/"
-          # shellcheck disable=SC2029
-          ssh kafka-broker "bash ~/$remote_dir/deploy.sh '$BROKER_HOST'"
+          release="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ "$DEPLOY_SINGLE" == true ]]; then
+            remote_dir="kafka/$release"
+            # shellcheck disable=SC2029
+            ssh kafka-broker "install -d -m 700 ~/$remote_dir"
+            scp infra/kafka/compose.yaml infra/kafka/deploy.sh "kafka-broker:$remote_dir/"
+            # shellcheck disable=SC2029
+            ssh kafka-broker "bash ~/$remote_dir/deploy.sh '$BROKER_HOST'"
+          fi
+          if [[ "$PROVISION_HA" == true ]]; then
+            [[ "$CLUSTER_ID" =~ ^[A-Za-z0-9_-]{22}$ ]]
+            for host in "$REPLICA_HOST" "$THIRD_HOST"; do
+              [[ "$host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            done
+            [[ "$BROKER_HOST" != "$REPLICA_HOST" && "$BROKER_HOST" != "$THIRD_HOST" && "$REPLICA_HOST" != "$THIRD_HOST" ]]
+            targets=(kafka-broker kafka-replica kafka-third)
+            hosts=("$BROKER_HOST" "$REPLICA_HOST" "$THIRD_HOST")
+            for index in 1 2; do
+              cat >> ~/.ssh/config <<EOF
+          Host ${targets[$index]}
+            HostName ${hosts[$index]}
+            User ${BROKER_USER}
+            IdentityFile ~/.ssh/kafka_broker_key
+            ProxyJump kafka-bastion
+          EOF
+            done
+            # Redis와 단일 Kafka 포트 및 볼륨을 유지한다. 신규 클러스터를 먼저 검증한다.
+            remote_dir="kafka-ha/$release"
+            voters="1@$BROKER_HOST:29095,2@$REPLICA_HOST:29095,3@$THIRD_HOST:29095"
+            for index in 0 1 2; do
+              target=${targets[$index]}
+              # shellcheck disable=SC2029
+              ssh "$target" "install -d -m 700 ~/$remote_dir"
+              scp infra/kafka/ha/compose.yaml infra/kafka/ha/deploy.sh "$target:$remote_dir/"
+            done
+            remote_deploy() {
+              local mode=$1 index=$2
+              # shellcheck disable=SC2029
+              ssh "${targets[$index]}" "bash ~/$remote_dir/deploy.sh $mode $((index+1)) '${hosts[$index]}' '$voters' '$CLUSTER_ID'"
+            }
+            for index in 0 1 2; do remote_deploy preflight "$index"; done
+            for index in 0 1 2; do remote_deploy up "$index"; done
+            remote_deploy verify 0
+          fi
