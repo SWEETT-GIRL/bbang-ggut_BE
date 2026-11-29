@@ -23,6 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import sweetgirl.dataops.menureview.MenuAdmissionBatchGate;
+import sweetgirl.dataops.menureview.MenuAdmissionBatchGate.Key;
+import sweetgirl.dataops.menureview.MenuAdmissionWorkflow.Decision;
 import sweetgirl.dataops.proposal.dto.response.ChangeProposalResponse;
 import sweetgirl.dataops.proposal.enums.ProposalProducer;
 import sweetgirl.dataops.proposal.enums.ProposalTargetFamily;
@@ -382,6 +385,44 @@ public class ReconcileService {
 			return null;
 		}
 		return new ValidatedSnapshot(ResponseDiagnostics.parsePreservingInput(naverPlaceParser, payload), report.menuAllowed(), report.baeminAllowed());
+	}
+
+	@Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+	public Map<Key, Decision> assessNewMenus(Long storeId, ParsedPlace parsed, boolean menuAllowed,
+			boolean baeminAllowed, MenuAdmissionBatchGate gate) {
+		if (!enabled || parsed.pageMissing() || (!menuAllowed && !baeminAllowed)) return Map.of();
+		ServingReader reader = servingReaderProvider.getIfAvailable();
+		if (reader == null || reader.findStore(storeId).filter(store -> "ACTIVE".equals(store.status())).isEmpty()) return Map.of();
+		Set<String> current = new HashSet<>();
+		for (MenuCurrentValues menu : reader.findMenus(storeId)) current.add(menuKey(menu.name()));
+		Map<String, ParsedMenu> naver = menusByName(menuAllowed ? parsed.menus() : List.of());
+		Map<String, ParsedMenu> baemin = menusByName(baeminAllowed ? parsed.baeminMenus() : List.of());
+		Set<String> names = new java.util.LinkedHashSet<>(naver.keySet());
+		names.addAll(baemin.keySet());
+		Map<Key, Decision> decisions = new LinkedHashMap<>();
+		long started = System.nanoTime();
+		for (String name : names) {
+			if (current.contains(name)) continue;
+			boolean fromNaver = naver.containsKey(name);
+			ParsedMenu original = fromNaver ? naver.get(name) : baemin.get(name);
+			if (beverageFilter.isExcluded(withoutStock(original.name()), original.groupName(), original.description())) continue;
+			// 대체 근거는 같은 가게의 검증된 응답에 동일 이름이 유일하게 있을 때만 제공한다.
+			ParsedMenu alternative = fromNaver
+				? uniqueMenu(name, baeminAllowed ? parsed.baeminMenus() : List.of()) : null;
+			ProvenanceSource source = fromNaver ? ProvenanceSource.NAVER : ProvenanceSource.BAEMIN;
+			decisions.put(new Key(source, menuJson(original)), gate.evaluate(original, alternative, started));
+		}
+		return decisions;
+	}
+
+	private ParsedMenu uniqueMenu(String name, List<ParsedMenu> menus) {
+		ParsedMenu match = null;
+		for (ParsedMenu menu : menus) {
+			if (menu.name() == null || !name.equals(menuKey(menu.name()))) continue;
+			if (match != null) return null;
+			match = menu;
+		}
+		return match;
 	}
 
 	/** 한 가게의 한 판정 실행 — 이번 세대에서 살아남은 제안 id 를 모은다 (v3 P1-2) */

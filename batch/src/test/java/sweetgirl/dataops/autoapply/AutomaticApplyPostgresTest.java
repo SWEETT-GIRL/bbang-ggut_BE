@@ -112,7 +112,7 @@ class AutomaticApplyPostgresTest {
 			new StoreObservationBarrier(source, source), diagnostics, new NaverPlaceParser(), reconcile,
 			queries, new AutomaticApplyPolicy(mapper), commands, writer,
 			new MenuPriceUpdateSourceQueryService(source, beans.getBeanProvider(sweetgirl.dataops.serving.client.ServingReader.class),
-				new MenuUpdateEvidencePolicy(mapper)), mock(MenuUpdateExclusionCommandService.class)));
+				new MenuUpdateEvidencePolicy(mapper)), mock(MenuUpdateExclusionCommandService.class), java.util.Optional.empty()));
 	}
 
 	@SuppressWarnings("unchecked")

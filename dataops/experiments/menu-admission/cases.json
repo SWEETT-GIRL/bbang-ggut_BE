@@ -1,0 +1,22 @@
+[
+  {"id":"incident-butterbar-matcha","evidence":{"name":"버터바 말차"},"expected":"ADMIT"},
+  {"id":"incident-vanilla-latte-hot","evidence":{"name":"바닐라라때핫"},"expected":"EXCLUDE"},
+  {"id":"incident-iced-vanilla-latte","evidence":{"name":"아이스바릴라라때"},"expected":"EXCLUDE"},
+  {"id":"incident-iced-latte","evidence":{"name":"아이스라때"},"expected":"EXCLUDE"},
+  {"id":"incident-latte-hot","evidence":{"name":"라때핫"},"expected":"EXCLUDE"},
+  {"id":"incident-strawberry-latte","evidence":{"name":"딸기라때"},"expected":"EXCLUDE"},
+  {"id":"incident-iced-grapefruit","evidence":{"name":"아이스자몽"},"expected":"EXCLUDE"},
+  {"id":"incident-wrapper-option","evidence":{"name":"보자기추가크리스탈실크홑실크양겹"},"expected":"EXCLUDE"},
+  {"id":"incident-decoration-option","evidence":{"name":"노리개추가"},"expected":"EXCLUDE"},
+  {"id":"regression-poke-and-bagel","evidence":{"name":"베이글 연어 포케"},"expected":"EXCLUDE"},
+  {"id":"fixture-potato-bread","evidence":{"name":"감자빵","groupName":"빵","description":"감자 소를 넣은 구운 빵"},"expected":"ADMIT"},
+  {"id":"fixture-latte-cookie","evidence":{"name":"라떼쿠키","description":"커피와 우유 향을 넣어 구운 쿠키"},"expected":"ADMIT"},
+  {"id":"fixture-coffee-madeleine","evidence":{"name":"커피 마들렌","description":"커피 향을 입힌 구움과자"},"expected":"ADMIT"},
+  {"id":"fixture-milk-loaf","evidence":{"name":"우유식빵","groupName":"식빵"},"expected":"ADMIT"},
+  {"id":"fixture-avocado-sandwich","evidence":{"name":"아보카도사라다","description":"식빵 사이에 아보카도 사라다를 넣은 샌드위치"},"expected":"ADMIT"},
+  {"id":"fixture-mixed-set","evidence":{"name":"아메도넛세트","description":"도넛 1개 + 아이스 아메리카노 1잔"},"expected":"EXCLUDE"},
+  {"id":"fixture-berry-drink","evidence":{"name":"베리","description":"딸기와 블루베리를 갈아 만든 350ml 과일주스"},"expected":"EXCLUDE"},
+  {"id":"fixture-berry-without-description","evidence":{"name":"베리"},"expected":"HOLD"},
+  {"id":"fixture-unnamed-signature","evidence":{"name":"시그니처","groupName":"대표메뉴"},"expected":"HOLD"},
+  {"id":"fixture-conflicting-group","evidence":{"name":"버터바 말차","groupName":"음료","description":"시그니처 말차"},"expected":"HOLD"}
+]

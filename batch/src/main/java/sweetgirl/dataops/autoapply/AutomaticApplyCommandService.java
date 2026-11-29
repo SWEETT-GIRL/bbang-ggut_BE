@@ -28,6 +28,11 @@ import sweetgirl.dataops.reconcile.policy.MenuProductTerms;
 import sweetgirl.dataops.reconcile.policy.MenuCategoryClassifier;
 
 import sweetgirl.dataops.agentapply.AgentApplyHold;
+import sweetgirl.dataops.menureview.MenuAdmissionAgent.Verdict;
+import sweetgirl.dataops.menureview.MenuAdmissionBatchGate;
+import sweetgirl.dataops.menureview.MenuAdmissionBatchGate.Key;
+import sweetgirl.dataops.menureview.MenuAdmissionWorkflow.Decision;
+import sweetgirl.dataops.snapshot.parser.ParsedPlace;
 import sweetgirl.dataops.autoapply.AutomaticApplyQueryService.CaptureResponseDto;
 import sweetgirl.dataops.autoapply.AutomaticApplyQueryService.PlanResponseDto;
 import sweetgirl.dataops.proposal.enums.ProposalStatus;
@@ -59,12 +64,14 @@ public class AutomaticApplyCommandService {
 	private final MenuPriceUpdateSourceQueryService menuSourceGate;
 	private final String policyVersion;
 	private final MenuUpdateExclusionCommandService exclusions;
+	private final Optional<MenuAdmissionBatchGate> menuAdmission;
 
 	public AutomaticApplyCommandService(DataSource dataSource, PlatformTransactionManager transactionManager,
 			ObjectMapper mapper, StoreObservationBarrier barrier, ResponseDiagnostics diagnostics, NaverPlaceParser parser,
 			ReconcileService reconcile, AutomaticApplyQueryService queries,
 			AutomaticApplyPolicy policy, ProposalCommandService commands, AutomaticApplyWriter writer,
-			MenuPriceUpdateSourceQueryService menuSourceGate, MenuUpdateExclusionCommandService exclusions) {
+			MenuPriceUpdateSourceQueryService menuSourceGate, MenuUpdateExclusionCommandService exclusions,
+			Optional<MenuAdmissionBatchGate> menuAdmission) {
 		this.jdbc = new JdbcTemplate(dataSource);
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -79,8 +86,10 @@ public class AutomaticApplyCommandService {
 		this.writer = writer;
 		this.menuSourceGate = menuSourceGate;
 		this.exclusions = exclusions;
+		this.menuAdmission = menuAdmission;
 		this.policyVersion = AutomaticApplyPolicy.VERSION + ":" + ResponseDigests.sha256(
-			diagnostics.runtimeParserDigest() + MenuProductTerms.definition() + ResponseDigests.classes(
+			diagnostics.runtimeParserDigest() + MenuProductTerms.definition()
+				+ menuAdmission.map(MenuAdmissionBatchGate::version).orElse("") + ResponseDigests.classes(
 				AutomaticApplyPolicy.class, ReconcileService.class, ProposalCommandService.class,
 				ServingWriter.class, ServingReader.class, ServingReader.MenuUpdateState.class, MenuPriceRevision.class,
 				MergePolicy.class,
@@ -89,18 +98,29 @@ public class AutomaticApplyCommandService {
 				MenuPriceUpdateSourceQueryService.class, MenuUpdateEvidencePolicy.class, MenuUpdateExclusionCommandService.class,
 				MenuUpdateEvidencePolicy.MenuOccurrence.class, MenuUpdateEvidencePolicy.ExclusionEvidence.class, MenuUpdateEvidencePolicy.MenuEvidence.class, MenuCompositionPolicy.class, MenuProductTerms.class,
 				MenuPriceUpdateSourceQueryService.Verification.class, ProposalCommandService.AutomaticApproval.class,
-				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class, CaptureResponseDto.class));
+				AutomaticApplyCommandService.class, AutomaticApplyQueryService.class, CaptureResponseDto.class,
+				MenuAdmissionBatchGate.class,
+				sweetgirl.dataops.menureview.MenuAdmissionAgent.class,
+				sweetgirl.dataops.menureview.MenuAdmissionWorkflow.class,
+				sweetgirl.dataops.menureview.MenuAdmissionModels.class));
 	}
 
 	public String currentPolicyVersion() { return policyVersion; }
 
 	public AutomaticApplyResponseDto apply(String captureId) {
-		long storeId = queries.findCapture(captureId).request().storeId();
+		CaptureResponseDto initial = queries.findCapture(captureId);
+		long storeId = initial.request().storeId();
+		Preparation prepared;
+		try {
+			prepared = assessMenuAdmission(initial);
+		} catch (AutomaticApplyException.Hold held) {
+			return AutomaticApplyResponseDto.from(captureId, held.getMessage(), List.of());
+		}
 		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(storeId)) {
 			CaptureResponseDto capture = queries.findCapture(captureId);
 			PlanResponseDto plan;
 			try {
-				plan = loadPlan(capture);
+				plan = loadPlan(capture, prepared);
 			} catch (AutomaticApplyException.Hold held) {
 				return AutomaticApplyResponseDto.from(captureId, held.getMessage(), List.of());
 			}
@@ -109,14 +129,23 @@ public class AutomaticApplyCommandService {
 	}
 
 	public Optional<AutomaticApplyResponseDto> enqueue(String captureId, AutomaticApplyOutbox outbox) {
-		long storeId = queries.findCapture(captureId).request().storeId();
+		Optional<AutomaticApplyOutbox.Entry> prior = outbox.find(captureId);
+		if (prior.isPresent()) return prior.map(AutomaticApplyOutbox.Entry::result);
+		CaptureResponseDto initial = queries.findCapture(captureId);
+		long storeId = initial.request().storeId();
+		Preparation prepared;
+		try {
+			prepared = assessMenuAdmission(initial);
+		} catch (AutomaticApplyException.Hold held) {
+			return Optional.of(AutomaticApplyResponseDto.from(captureId, held.getMessage(), List.of()));
+		}
 		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(storeId)) {
 			Optional<AutomaticApplyOutbox.Entry> existing = outbox.find(captureId);
 			if (existing.isPresent()) return existing.map(AutomaticApplyOutbox.Entry::result);
 			CaptureResponseDto capture = queries.findCapture(captureId);
 			PlanResponseDto plan;
 			try {
-				plan = loadPlan(capture);
+				plan = loadPlan(capture, prepared);
 			} catch (AutomaticApplyException.Hold held) {
 				return Optional.of(AutomaticApplyResponseDto.from(captureId, held.getMessage(), List.of()));
 			}
@@ -168,10 +197,13 @@ public class AutomaticApplyCommandService {
 		}
 	}
 
-	private PlanResponseDto loadPlan(CaptureResponseDto capture) {
+	private PlanResponseDto loadPlan(CaptureResponseDto capture, Preparation prepared) {
 		return queries.findPlan(capture.request().observationId()).orElseGet(() -> {
 			verifyCapture(capture);
-			return Objects.requireNonNull(transaction.execute(status -> prepare(capture)));
+			if (prepared != null && !Objects.equals(prepared.payloadDigest(), capture.payloadDigest())) {
+				throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.STALE_OBSERVATION);
+			}
+			return Objects.requireNonNull(transaction.execute(status -> prepare(capture, prepared)));
 		});
 	}
 
@@ -212,6 +244,14 @@ public class AutomaticApplyCommandService {
 			verifyCapture(capture);
 			var proposal = queries.findProposal(candidate.proposalId());
 			if (proposal.status() != ProposalStatus.PENDING) return AutomaticApplyItemResponseDto.from(proposal);
+			if (menuAdmission.isPresent() && candidate.target().startsWith("menu.add.")) {
+				Decision admission = candidate.menuAdmission();
+				if (admission == null) return new AutomaticApplyItemResponseDto(candidate.proposalId(), "HELD", "MENU_ADMISSION_NOT_EVALUATED");
+				if (admission.verdict() != Verdict.ADMIT) {
+					String status = admission.verdict() == Verdict.EXCLUDE ? "EXCLUDED" : "HELD";
+					return new AutomaticApplyItemResponseDto(candidate.proposalId(), status, admission.reason());
+				}
+			}
 			java.util.Optional<AutomaticApplyItemResponseDto> excluded = exclusions.exclude(capture, candidate, policyVersion, scope, () -> verifyCapture(capture));
 			if (excluded.isPresent()) return excluded.get();
 			MenuPriceUpdateSourceQueryService.Verification menuVerification = menuSourceGate.verify(capture, candidate,
@@ -240,17 +280,42 @@ public class AutomaticApplyCommandService {
 		}
 	}
 
-	private PlanResponseDto prepare(CaptureResponseDto capture) {
-		var report = diagnostics.inspect(capture.request());
-		if (report.held() || !report.targetVerified()) throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
-		var parsed = ResponseDiagnostics.parsePreservingInput(parser, capture.request().payload());
+	private Preparation assessMenuAdmission(CaptureResponseDto capture) {
+		if (menuAdmission.isEmpty() || queries.findPlan(capture.request().observationId()).isPresent()) return null;
+		verifyCapture(capture);
+		Preparation parsed = parse(capture);
+		Map<Key, Decision> decisions = reconcile.assessNewMenus(capture.request().storeId(), parsed.parsed(),
+			parsed.menuAllowed(), parsed.baeminAllowed(), menuAdmission.orElseThrow());
+		return new Preparation(parsed.payloadDigest(), parsed.parsed(), parsed.menuAllowed(), parsed.baeminAllowed(), decisions);
+	}
+
+	private Preparation parse(CaptureResponseDto capture) {
+		ResponseDiagnostics.Report report = diagnostics.inspect(capture.request());
+		if (report.held() || !report.targetVerified()) {
+			throw new AutomaticApplyException.Hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
+		}
+		ParsedPlace parsed = ResponseDiagnostics.parsePreservingInput(parser, capture.request().payload());
+		return new Preparation(capture.payloadDigest(), parsed, report.menuAllowed(), report.baeminAllowed(), Map.of());
+	}
+
+	private PlanResponseDto prepare(CaptureResponseDto capture, Preparation assessed) {
+		Preparation prepared = assessed == null ? parse(capture) : assessed;
 		Long snapshotId = capture.receipt().path("snapshotId").isNumber() ? capture.receipt().path("snapshotId").asLong() : null;
 		List<AutomaticCandidate> candidates = reconcile.reconcileAutomatic(capture.request().storeId(), snapshotId,
-			parsed, report.menuAllowed(), report.baeminAllowed());
+			prepared.parsed(), prepared.menuAllowed(), prepared.baeminAllowed());
+		if (assessed != null) {
+			candidates = candidates.stream().map(candidate -> candidate.target().startsWith("menu.add.")
+				? candidate.withMenuAdmission(prepared.decisions().get(new Key(candidate.source(), candidate.newValue())))
+				: candidate).toList();
+		}
 		jdbc.update("INSERT INTO response_auto_apply (capture_id, policy_version, candidates) VALUES (?, ?, CAST(? AS jsonb))",
 			capture.request().observationId(), policyVersion, mapper.writeValueAsString(candidates));
 		return new PlanResponseDto(policyVersion, candidates, mapper.createObjectNode());
 	}
+
+	private record Preparation(String payloadDigest, ParsedPlace parsed, boolean menuAllowed, boolean baeminAllowed,
+			Map<Key, Decision> decisions) {}
+
 	private void verifyCapture(CaptureResponseDto capture) {
 		if (!capture.verified() || capture.request().source() != SyncSource.NAVER || capture.request().observedAt() == null
 			|| capture.receipt().isNull() || "HELD".equals(capture.status())
