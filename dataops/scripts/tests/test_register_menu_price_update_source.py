@@ -142,6 +142,13 @@ class PriceSourceEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'drink group'):
             adoption.validate_bundle(value)
 
+    def test_shared_composition_cases_distinguish_ingredients_from_products(self):
+        path = Path(__file__).resolve().parents[3] / 'batch/src/test/resources/dataops/menu-composition-cases.json'
+        for example in json.loads(path.read_text()):
+            with self.subTest(name=example['name'], description=example['description']):
+                self.assertEqual(adoption.mixed_set(example['name'], example['description'], []), example['mixed'])
+
+
     def test_latest_raw_cannot_be_relabelled_or_replaced_in_the_bundle(self):
         value = bundle(); value['latestSnapshot']['raw'] = raw()
         with self.assertRaisesRegex(ValueError, 'loaded from'):
@@ -151,7 +158,7 @@ class PriceSourceEvidenceTest(unittest.TestCase):
             adoption.validate_bundle(value)
 
     def test_description_only_mixed_sets_are_rejected_but_pairing_and_dessert_sets_are_not(self):
-        for description in ('마카롱 2개 + 아메리카노', '아메리카노, 도넛', '도넛/쥬스', '마카롱 & 쉐이크', '도넛 콤보 아이스티'):
+        for description in ('마카롱 2개 + 아메리카노', '아메리카노 1잔, 도넛 1개', '도넛 1개/쥬스 1잔', '마카롱 & 쉐이크', '도넛 콤보 아이스티'):
             value = bundle()
             value['historicalSnapshots'][0]['raw']['menu1']['desc'] = description
             with self.subTest(description=description), self.assertRaisesRegex(ValueError, 'MIXED_MENU_SET_REVIEW_REQUIRED'):

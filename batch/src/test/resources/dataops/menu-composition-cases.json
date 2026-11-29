@@ -1,0 +1,112 @@
+[
+  {
+    "name": "티라미수",
+    "description": "에스프레소, 마스카포네 치즈, 생크림",
+    "mixed": false
+  },
+  {
+    "name": "모카번",
+    "description": "커피 크림, 버터 번",
+    "mixed": false
+  },
+  {
+    "name": "얼그레이 쿠키",
+    "description": "얼그레이 티백을 갈아 넣은 반죽, 버터 쿠키",
+    "mixed": false
+  },
+  {
+    "name": "와인 무화과 깜빠뉴",
+    "description": "레드와인에 절인 무화과, 호밀빵",
+    "mixed": false
+  },
+  {
+    "name": "카페모카 스콘",
+    "description": "초콜릿, 에스프레소 파우더",
+    "mixed": false
+  },
+  {
+    "name": "모카번",
+    "description": "커피 크림 + 버터 번",
+    "mixed": false
+  },
+  {
+    "name": "티라미수",
+    "description": "에스프레소 + 생크림",
+    "mixed": false
+  },
+  {
+    "name": "카페모카 스콘",
+    "description": "초콜릿 + 에스프레소 파우더",
+    "mixed": false
+  },
+  {
+    "name": "초코마카롱",
+    "description": "마카롱 2개 + 아메리카노",
+    "mixed": true
+  },
+  {
+    "name": "아메도넛세트",
+    "description": "아메리카노, 도넛",
+    "mixed": true
+  },
+  {
+    "name": "도넛",
+    "description": "도넛 1개 / 쥬스 1잔",
+    "mixed": true
+  },
+  {
+    "name": "도넛",
+    "description": "도넛 콤보 아이스티",
+    "mixed": true
+  },
+  {
+    "name": "마카롱세트",
+    "description": "마카롱 & 쉐이크",
+    "mixed": true
+  },
+  {
+    "name": "마카롱",
+    "description": "마카롱 2개, 크림라떼 1잔",
+    "mixed": true
+  },
+  {
+    "name": "초코마카롱",
+    "description": "아메리카노, 도넛",
+    "mixed": false
+  },
+  {
+    "name": "초코마카롱",
+    "description": "마카롱, 커피 쿠키",
+    "mixed": false
+  },
+  {
+    "name": "초코마카롱",
+    "description": "마카롱 + 아메리카노 추천",
+    "mixed": false
+  },
+  {
+    "name": "초코마카롱",
+    "description": "라떼와 어울리는 마카롱",
+    "mixed": false
+  },
+  {
+    "name": "마카롱세트",
+    "description": "마카롱 + 쿠키",
+    "mixed": false
+  },
+  {
+    "name": "모카번세트",
+    "description": "커피 크림, 버터 번",
+    "mixed": false
+  },
+  {
+    "name": "마카롱",
+    "description": "마카롱 2개 + 아메리카노 1잔(생크림 추가)",
+    "mixed": true
+  },
+  {
+    "name": "티라미수",
+    "description": "에스프레소 파우더 10g + 생크림 100g",
+    "mixed": false
+  }
+]

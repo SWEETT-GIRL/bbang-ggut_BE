@@ -142,7 +142,7 @@ class MenuUpdateEvidencePolicyTest {
 
 	@Test
 	void 이름에_세트가_없어도_명시적인_빵과_음료_구성은_보류한다() {
-		for (String description : List.of("마카롱 2개 + 아메리카노", "아메리카노, 도넛", "도넛/쥬스", "마카롱 & 쉐이크", "도넛 콤보 아이스티")) {
+		for (String description : List.of("마카롱 2개 + 아메리카노", "아메리카노 1잔, 도넛 1개", "도넛 1개/쥬스 1잔", "마카롱 & 쉐이크", "도넛 콤보 아이스티")) {
 			assertHold(payload("초코마카롱", "마카롱", description), "초코마카롱", "vendor-menu-1", "MIXED_MENU_SET_REVIEW_REQUIRED");
 		}
 		for (String description : List.of("마카롱, 커피 쿠키", "마카롱 + 아메리카노 추천", "라떼와 어울리는 마카롱", "마카롱 + 쿠키")) {
@@ -234,6 +234,19 @@ class MenuUpdateEvidencePolicyTest {
 			}
 		}
 		assertThat(fixture).isEqualTo(before);
+	}
+
+	@Test
+	void 재료_설명과_실제_세트_구성을_공통_회귀_입력으로_구분한다() throws Exception {
+		MenuCompositionPolicy composition = new MenuCompositionPolicy();
+		try (InputStream input = getClass().getResourceAsStream("/dataops/menu-composition-cases.json")) {
+			assertThat(input).isNotNull();
+			for (JsonNode example : mapper.readTree(input)) {
+				assertThat(composition.isMixed(example.path("name").asString(), example.path("description").asString(), java.util.Set.of()))
+					.as(example.path("name").asString() + ": " + example.path("description").asString())
+					.isEqualTo(example.path("mixed").asBoolean());
+			}
+		}
 	}
 
 	private void assertHold(ObjectNode payload, String name, String registered, String reason) {

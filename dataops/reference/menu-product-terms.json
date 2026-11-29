@@ -182,5 +182,16 @@
     "베이커리&커피세트메뉴"
   ],
   "registrationMixedName": "[+&/]|세트|콤보|혼합|음료포함|음료 포함",
-  "beverageGroup": "coffee|beverage|drink|latte|커피|음료|라떼|에이드|스무디|주스|쥬스|프라페|쉐이크|^tea$|^티$|^차$"
+  "beverageGroup": "coffee|beverage|drink|latte|커피|음료|라떼|에이드|스무디|주스|쥬스|프라페|쉐이크|^tea$|^티$|^차$",
+  "compositionStrongSeparator": "[+&]|콤보",
+  "compositionServingSignal": "세트|콤보|구성|[0-9]+\\s*(?:개|잔|병|캔)",
+  "compositionIngredientSuffix": "크림|시럽|파우더|가루|향|맛|절인|절여|갈아|넣은|넣어|반죽|재료|추출물|분말",
+  "compositionIngredientOnly": [
+    "생크림",
+    "크림",
+    "초콜릿",
+    "초콜렛",
+    "초코릿"
+  ],
+  "compositionDrinkServingQuantity": "[0-9]+\\s*(?:잔|병|캔)"
 }
