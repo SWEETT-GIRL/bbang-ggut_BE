@@ -20,6 +20,10 @@ import jakarta.persistence.LockModeType;
 
 public interface StoreSyncStateRepository extends JpaRepository<StoreSyncState, Long> {
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT s FROM StoreSyncState s WHERE s.id = :id")
+	Optional<StoreSyncState> findForStateChange(@Param("id") Long id);
+
 	/**
 	 * 원자적 due 클레임 (v3 P2-1) — 한 문장으로 고르고 스탬프한다. {@code FOR UPDATE SKIP LOCKED} 로
 	 * 다른 배부가 이미 잡은 행을 건너뛰므로 워커 둘이 같은 가게를 받지 않는다.

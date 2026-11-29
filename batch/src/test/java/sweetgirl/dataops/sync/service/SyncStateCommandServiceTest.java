@@ -76,7 +76,7 @@ class SyncStateCommandServiceTest {
 	@Test
 	void reportFailure_백오프를_적용한다() {
 		StoreSyncState syncState = createState();
-		given(storeSyncStateRepository.findById(1L)).willReturn(Optional.of(syncState));
+		given(storeSyncStateRepository.findForStateChange(1L)).willReturn(Optional.of(syncState));
 
 		SyncStateResponse response = syncStateCommandService.reportFailure(1L);
 
@@ -112,7 +112,7 @@ class SyncStateCommandServiceTest {
 
 	@Test
 	void reportFailure_없는_id_면_예외를_던진다() {
-		given(storeSyncStateRepository.findById(99L)).willReturn(Optional.empty());
+		given(storeSyncStateRepository.findForStateChange(99L)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> syncStateCommandService.reportFailure(99L))
 			.isInstanceOf(SyncStateException.class);
@@ -121,12 +121,42 @@ class SyncStateCommandServiceTest {
 	@Test
 	void park_와_changeTier_는_엔티티에_위임한다() {
 		StoreSyncState syncState = createState();
-		given(storeSyncStateRepository.findById(1L)).willReturn(Optional.of(syncState));
+		given(storeSyncStateRepository.findForStateChange(1L)).willReturn(Optional.of(syncState));
 
 		syncStateCommandService.park(1L);
 		assertThat(syncState.getState()).isEqualTo(SyncStateStatus.PARKED);
 
 		SyncStateResponse response = syncStateCommandService.changeTier(1L, SyncTier.T0);
 		assertThat(response.tier()).isEqualTo(SyncTier.T0);
+	}
+
+	@Test void reserved_store_cannot_be_parked_and_keeps_its_schedule() {
+		StoreSyncState state = createState();
+		org.springframework.test.util.ReflectionTestUtils.setField(state, "refreshRunId", UUID.randomUUID());
+		LocalDateTime due = state.getNextDueAt();
+		given(storeSyncStateRepository.findForStateChange(1L)).willReturn(Optional.of(state));
+		assertThatThrownBy(() -> syncStateCommandService.park(1L))
+			.isInstanceOfSatisfying(SyncStateException.class, failure ->
+				assertThat(failure.getErrorCode()).isEqualTo(SyncStateErrorCode.SYNC_STATE_RESERVED));
+		assertThat(state.getState()).isEqualTo(SyncStateStatus.ACTIVE);
+		assertThat(state.getNextDueAt()).isEqualTo(due);
+		then(storeSyncStateRepository).should(never()).findById(any());
+	}
+
+	@Test void parking_missing_store_returns_not_found() {
+		given(storeSyncStateRepository.findForStateChange(99L)).willReturn(Optional.empty());
+		assertThatThrownBy(() -> syncStateCommandService.park(99L))
+			.isInstanceOfSatisfying(SyncStateException.class, failure ->
+				assertThat(failure.getErrorCode()).isEqualTo(SyncStateErrorCode.SYNC_STATE_NOT_FOUND));
+	}
+
+	@Test void legacy_failure_cannot_unlink_a_reserved_store() {
+		StoreSyncState state=createState();
+		org.springframework.test.util.ReflectionTestUtils.setField(state,"refreshRunId",UUID.randomUUID());
+		org.springframework.test.util.ReflectionTestUtils.setField(state,"consecutiveFailures",9);
+		given(storeSyncStateRepository.findForStateChange(1L)).willReturn(Optional.of(state));
+		assertThatThrownBy(() -> syncStateCommandService.reportFailure(1L)).isInstanceOf(SyncStateException.class);
+		assertThat(state.getState()).isEqualTo(SyncStateStatus.ACTIVE);
+		assertThat(state.getConsecutiveFailures()).isEqualTo(9);
 	}
 }
