@@ -14,8 +14,6 @@ import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.ApnsConfig;
 import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.ApsAlert;
-import com.google.firebase.messaging.FirebaseMessaging;
-import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.Notification;
@@ -25,8 +23,11 @@ import sweetgirl.croissant.alarm.code.AlarmErrorCode;
 import sweetgirl.croissant.alarm.dto.request.FcmTokenRequest;
 import sweetgirl.croissant.alarm.entity.FcmToken;
 import sweetgirl.croissant.alarm.enums.DeviceOs;
-import sweetgirl.croissant.alarm.exception.AlarmException;
+import sweetgirl.croissant.alarm.enums.FcmFailureType;
+import sweetgirl.croissant.alarm.exception.FcmSendFailedException;
 import sweetgirl.croissant.alarm.repository.FcmTokenRepository;
+import sweetgirl.croissant.external.firebase.FcmSendException;
+import sweetgirl.croissant.external.firebase.FcmSender;
 import sweetgirl.croissant.global.exception.CustomException;
 import sweetgirl.croissant.member.service.MemberReader;
 
@@ -39,7 +40,7 @@ public class FcmService {
 
 	final FcmTokenRepository fcmTokenRepository;
 	final MemberReader memberReader;
-	final FirebaseMessaging firebaseMessaging;
+	final FcmSender fcmSender;
 
 	// 기기별 FCM Token 저장 또는 갱신
 	public void saveOrUpdateFcmToken(Long memberId, FcmTokenRequest fcmTokenRequest) {
@@ -124,31 +125,43 @@ public class FcmService {
 			.build();
 
 		try {
-			firebaseMessaging.send(message);
+			fcmSender.send(fcmToken, message);
 			return SendResult.SENT;
-		} catch (FirebaseMessagingException e) {
+		} catch (FcmSendException e) {
 			MessagingErrorCode errorCode = e.getMessagingErrorCode();
-			if (isInvalidTokenError(errorCode)) {
+			FcmFailureType failureType = FcmFailureType.of(errorCode, e.getErrorCode());
+			String failReason = FcmFailureType.reasonOf(errorCode, e.getErrorCode());
+			if (failureType == FcmFailureType.INVALID_TOKEN) {
 				log.warn("FCM 토큰 비활성화 [token={}, errorCode={}]", maskToken(fcmToken), errorCode);
 				deactivateFcmToken(fcmToken);
-				return SendResult.INVALID_TOKEN;
+				return SendResult.invalidToken(failReason);
 			} else if (errorCode == MessagingErrorCode.THIRD_PARTY_AUTH_ERROR) {
 				if (deactivateIfMemberHasAnotherActiveToken(fcmToken)) {
 					log.warn("FCM APNs 환경이 안 맞는 토큰 비활성화 — 같은 회원의 다른 토큰은 살아 있다 [token={}]",
 						maskToken(fcmToken));
-					return SendResult.INVALID_TOKEN;
+					return SendResult.invalidToken(failReason);
 				}
 				log.error("FCM APNs 인증/환경 오류 [token={}, errorCode={}]", maskToken(fcmToken), errorCode, e);
-				throw new AlarmException(AlarmErrorCode.FCM_SEND_FAILED);
+				throw new FcmSendFailedException(failReason, failureType);
 			} else {
-				log.error("FCM 발송 실패 [token={}, errorCode={}]", maskToken(fcmToken), errorCode, e);
-				throw new AlarmException(AlarmErrorCode.FCM_SEND_FAILED);
+				log.error("FCM 발송 실패 [token={}, errorCode={}, reason={}, retryable={}]", maskToken(fcmToken),
+					errorCode, failReason, failureType.isRetryable(), e);
+				throw new FcmSendFailedException(failReason, failureType);
 			}
 		}
 	}
 
-	public enum SendResult {
-		SENT, INVALID_TOKEN
+	/**
+	 * 토큰 하나에 대한 결과. 보냈거나, 그 토큰이 죽어 있어 버렸거나다 — 그 밖의 실패는 {@link FcmSendFailedException} 으로 나간다.
+	 *
+	 * @param failReason 보내지 못했을 때 대장에 적을 코드(예: FCM_UNREGISTERED). 보냈으면 null
+	 */
+	public record SendResult(boolean sent, String failReason) {
+		public static final SendResult SENT = new SendResult(true, null);
+
+		public static SendResult invalidToken(String failReason) {
+			return new SendResult(false, failReason);
+		}
 	}
 
 	/**

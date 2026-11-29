@@ -28,9 +28,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import sweetgirl.croissant.alarm.code.AlarmErrorCode;
 import sweetgirl.croissant.alarm.entity.FcmToken;
 import sweetgirl.croissant.alarm.entity.Notification;
+import sweetgirl.croissant.alarm.enums.FcmFailureType;
 import sweetgirl.croissant.alarm.enums.NotificationChannel;
 import sweetgirl.croissant.alarm.enums.NotificationType;
 import sweetgirl.croissant.alarm.exception.AlarmException;
+import sweetgirl.croissant.alarm.exception.FcmSendFailedException;
 import sweetgirl.croissant.alarm.repository.FcmTokenRepository;
 import sweetgirl.croissant.alarm.repository.NotificationDeliveryRepository;
 import sweetgirl.croissant.member.entity.Member;
@@ -179,7 +181,7 @@ class PushDispatcherTest {
 		given(temporary.getToken()).willReturn("temporary");
 		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(invalid, temporary));
 		given(fcmService.sendPushNotification(eq("invalid"), any(), any(), anyMap(), any()))
-			.willReturn(FcmService.SendResult.INVALID_TOKEN);
+			.willReturn(FcmService.SendResult.invalidToken("FCM_UNREGISTERED"));
 		given(fcmService.sendPushNotification(eq("temporary"), any(), any(), anyMap(), any()))
 			.willThrow(new AlarmException(
 				AlarmErrorCode.FCM_SEND_FAILED));
@@ -189,13 +191,75 @@ class PushDispatcherTest {
 	}
 
 	@Test
-	void onlyInvalidTokensAreSkipped() {
+	@DisplayName("토큰이 전부 죽어 있으면 보낼 곳 없음으로 넘기지 않고, FCM 코드와 함께 다시 보내지 않을 실패로 적는다")
+	void onlyInvalidTokensAreRejectedAndRecorded() {
 		Member member = marketingMember(false);
 		givenSetting(member);
-		givenToken(member, FcmService.SendResult.INVALID_TOKEN);
+		givenToken(member, FcmService.SendResult.invalidToken("FCM_UNREGISTERED"));
 		assertThat(pushDispatcher.dispatchWithResult(notification(NotificationType.NOTICE), member, DAY))
-			.isEqualTo(PushDispatcher.Result.SKIPPED);
-		verify(deliveryRepository, never()).recordPushResult(any(), any(), any(), any(), any());
+			.isEqualTo(PushDispatcher.Result.REJECTED);
+		verify(deliveryRepository).recordPushResult(any(), any(), eq("FAILED"), eq("FCM_UNREGISTERED"), eq(DAY));
+	}
+
+	@Test
+	@DisplayName("FCM 일시 오류는 그 코드를 적고 다시 보낼 실패(FAILED)로 돌려준다")
+	void transientFailureIsRecordedWithFcmCodeAndRetryable() {
+		Member member = marketingMember(false);
+		givenSetting(member);
+		givenTokenFailing(member, "token", "FCM_UNAVAILABLE", FcmFailureType.TRANSIENT);
+		assertThat(pushDispatcher.dispatchWithResult(notification(NotificationType.NOTICE), member, DAY))
+			.isEqualTo(PushDispatcher.Result.FAILED);
+		verify(deliveryRepository).recordPushResult(any(), any(), eq("FAILED"), eq("FCM_UNAVAILABLE"), eq(DAY));
+	}
+
+	@Test
+	@DisplayName("키 · 설정 문제(SENDER_ID_MISMATCH)는 그 코드를 적고 다시 보내지 않을 실패(REJECTED)로 돌려준다")
+	void permanentFailureIsRecordedWithFcmCodeAndRejected() {
+		Member member = marketingMember(false);
+		givenSetting(member);
+		givenTokenFailing(member, "token", "FCM_SENDER_ID_MISMATCH", FcmFailureType.PERMANENT);
+		assertThat(pushDispatcher.dispatchWithResult(notification(NotificationType.NOTICE), member, DAY))
+			.isEqualTo(PushDispatcher.Result.REJECTED);
+		verify(deliveryRepository).recordPushResult(any(), any(), eq("FAILED"), eq("FCM_SENDER_ID_MISMATCH"),
+			eq(DAY));
+	}
+
+	@Test
+	@DisplayName("기기마다 실패가 다르면 다시 보낼 만한 쪽이 이긴다 — 순서와 무관하게")
+	void retryableFailureWinsOverPermanentOne() {
+		Member member = marketingMember(false);
+		givenSetting(member);
+		FcmToken first = mock(FcmToken.class);
+		FcmToken second = mock(FcmToken.class);
+		given(first.getToken()).willReturn("transient");
+		given(second.getToken()).willReturn("permanent");
+		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(first, second));
+		given(fcmService.sendPushNotification(eq("transient"), any(), any(), anyMap(), any()))
+			.willThrow(new FcmSendFailedException("FCM_UNAVAILABLE", FcmFailureType.TRANSIENT));
+		given(fcmService.sendPushNotification(eq("permanent"), any(), any(), anyMap(), any()))
+			.willThrow(new FcmSendFailedException("FCM_SENDER_ID_MISMATCH", FcmFailureType.PERMANENT));
+		assertThat(pushDispatcher.dispatchWithResult(notification(NotificationType.NOTICE), member, DAY))
+			.isEqualTo(PushDispatcher.Result.FAILED);
+		verify(deliveryRepository).recordPushResult(any(), any(), eq("FAILED"), eq("FCM_UNAVAILABLE"), eq(DAY));
+	}
+
+	@Test
+	@DisplayName("한 기기라도 접수되면 다른 기기의 실패와 무관하게 성공이고 사유를 적지 않는다")
+	void oneAcceptedDeviceMakesItSent() {
+		Member member = marketingMember(false);
+		givenSetting(member);
+		FcmToken dead = mock(FcmToken.class);
+		FcmToken alive = mock(FcmToken.class);
+		given(dead.getToken()).willReturn("dead");
+		given(alive.getToken()).willReturn("alive");
+		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(dead, alive));
+		given(fcmService.sendPushNotification(eq("dead"), any(), any(), anyMap(), any()))
+			.willThrow(new FcmSendFailedException("FCM_SENDER_ID_MISMATCH", FcmFailureType.PERMANENT));
+		given(fcmService.sendPushNotification(eq("alive"), any(), any(), anyMap(), any()))
+			.willReturn(FcmService.SendResult.SENT);
+		assertThat(pushDispatcher.dispatchWithResult(notification(NotificationType.NOTICE), member, DAY))
+			.isEqualTo(PushDispatcher.Result.SENT);
+		verify(deliveryRepository).recordPushResult(any(), any(), eq("SENT"), eq(null), eq(DAY));
 	}
 
 	private Member marketingMember(boolean nightAgreed) {
@@ -213,6 +277,14 @@ class PushDispatcherTest {
 
 	private void givenToken(Member member) {
 		givenToken(member, FcmService.SendResult.SENT);
+	}
+
+	private void givenTokenFailing(Member member, String tokenValue, String failReason, FcmFailureType type) {
+		FcmToken token = mock(FcmToken.class);
+		given(token.getToken()).willReturn(tokenValue);
+		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(token));
+		given(fcmService.sendPushNotification(eq(tokenValue), any(), any(), anyMap(), any()))
+			.willThrow(new FcmSendFailedException(failReason, type));
 	}
 
 	private void givenToken(Member member, FcmService.SendResult result) {
