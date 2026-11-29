@@ -25,6 +25,7 @@ BASE = Path('/opt/bbang-batch')
 CONTAINER_UID = 10001
 JOB_LABEL = 'bbang-batch.job'
 MEMORY_LIMIT = '1600m'   # t4g.small 2GB — 호스트·Docker 몫을 남긴다
+KAFKA_STOP_TIMEOUT_SECONDS = '75'  # 배치 자식 종료, HTTP 요청 정리, Kafka 작업 종료 대기를 포함한다.
 
 REQUIRED = {'DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'ENCRYPT_SECRET_KEY', 'AWS_S3_BUCKET'}
 OPTIONAL = {
@@ -134,12 +135,14 @@ def container_args(command):
     raise ValueError(f'Unknown command: {head}')
 
 
-def docker_run_args(image, env_path, firebase_path, logs_dir, command):
+def docker_run_args(image, env_path, firebase_path, logs_dir, command, *, kafka_enabled=False):
     args, label, needs_logs = container_args(command)
     run = ['docker', 'run', '--rm', '--label', f'{JOB_LABEL}={label}',
         '--memory', MEMORY_LIMIT, '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3',
         '--env-file', str(env_path), '-e', 'AWS_REGION=ap-northeast-2', '-e', 'TZ=Asia/Seoul',
         '-e', 'DATAOPS_IMAGE_REF=' + image]
+    if kafka_enabled:
+        run += ['--stop-timeout', KAFKA_STOP_TIMEOUT_SECONDS]
     if command[0] != 'dataops-migrate':
         run += ['--mount', f'type=bind,source={firebase_path},target=/run/secrets/firebase.json,readonly']
     if needs_logs:
@@ -239,7 +242,8 @@ def execute(config, command):
         # 컨테이너 uid 만 읽는다. 상위 임시 디렉터리는 root 전용(0700) — bind mount 는 root 인 Docker 데몬이 붙인다
         os.chown(firebase_path, CONTAINER_UID, CONTAINER_UID)
         firebase_path.chmod(0o400)
-        args, _ = docker_run_args(config['image'], env_path, firebase_path, BASE / 'dataops-logs', command)
+        args, _ = docker_run_args(config['image'], env_path, firebase_path, BASE / 'dataops-logs', command,
+                                  kafka_enabled=env.get('DATAOPS_KAFKA_ENABLED') == 'true')
         if notification: notification.notify('start')
         code = 1
         try:

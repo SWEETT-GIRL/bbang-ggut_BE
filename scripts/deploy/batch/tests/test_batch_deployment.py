@@ -227,9 +227,16 @@ class RunnerArgumentsTest(unittest.TestCase):
         self.assertEqual(job[-3:], [IMAGE, 'job', 'ranking-snapshot'])
         self.assertIn('bbang-batch.job=ranking-snapshot', job)
         self.assertIn('--rm', job)
+        self.assertNotIn('--stop-timeout', job)
         self.assertFalse(job_logs)
         self.assertTrue(nightly_logs)
+        self.assertNotIn('--stop-timeout', nightly)
         self.assertIn('type=bind,source=/opt/logs,target=/app/dataops/dataops-logs', nightly)
+
+    def test_kafka_run_gives_docker_time_to_drain_the_batch_and_kafka_workers(self):
+        args, _ = runner.docker_run_args(IMAGE, '/tmp/app.env', '/tmp/firebase.json', '/opt/logs',
+                                         ['dataops-nightly'], kafka_enabled=True)
+        self.assertEqual(args[args.index('--stop-timeout') + 1], '75')
 
 
 class NightlyEntrypointTest(unittest.TestCase):
