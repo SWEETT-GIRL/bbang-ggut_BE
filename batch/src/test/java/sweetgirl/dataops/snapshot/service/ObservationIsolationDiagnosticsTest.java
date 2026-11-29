@@ -139,6 +139,61 @@ class ObservationIsolationDiagnosticsTest {
 	}
 
 	@Test
+	void 격리_항목의_가격과_설명과_이미지도_최상위_메뉴와_같이_검증한다() {
+		for (String invalidFields : List.of(
+			"{\"price\":{}}", "{\"price\":3000.5}", "{\"desc\":{}}", "{\"desc\":3000}",
+			"{\"images\":{}}", "{\"images\":[{}]}", "{\"images\":[null]}", "{\"images\":[{\"url\":1}]}")) {
+			ObjectNode payload = payload();
+			((ObjectNode)payload.path(OUTSIDE_MENU)).setAll((ObjectNode)mapper.readTree(invalidFields));
+
+			ResponseDiagnostics.Report report = inspect(payload);
+
+			assertBlocked(report);
+			assertThat(report.baeminVerified()).as(invalidFields).isFalse();
+			assertThat(report.modelEligible()).isTrue();
+			assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code)
+				.containsAnyOf("BAEMIN_FIELD_TYPE_UNSUPPORTED", "BAEMIN_IMAGE_UNSUPPORTED")
+				.doesNotContain("BAEMIN_GROUP_MEMBER_QUARANTINED");
+			assertThat(report.issues()).filteredOn(ResponseDiagnostics.Issue::modelEligible)
+				.allSatisfy(issue -> assertThat(issue.path()).startsWith("baemin.menuGroups[].menus[]."));
+		}
+	}
+
+	@Test
+	void 격리한_ID가_다시_나와도_필드_오류_검증을_건너뛰지_않는다() {
+		ObjectNode payload = payload();
+		ObjectNode invalidDuplicate = ((ObjectNode)payload.path(OUTSIDE_MENU)).deepCopy();
+		invalidDuplicate.putObject("price");
+		((ArrayNode)payload.path(GROUP).path("menus")).add(invalidDuplicate);
+
+		ResponseDiagnostics.Report report = inspect(payload);
+
+		assertBlocked(report);
+		assertThat(report.baeminVerified()).isFalse();
+		assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code)
+			.contains("BAEMIN_GROUP_MEMBER_QUARANTINED", "BAEMIN_FIELD_TYPE_UNSUPPORTED");
+	}
+
+	@Test
+	void 격리_항목의_생략과_null과_정상_필드_형식은_계속_허용한다() {
+		for (String validFields : List.of("{}", "{\"price\":null,\"desc\":null,\"images\":null}",
+			"{\"price\":3000,\"desc\":\"담백한 빵\",\"images\":[\"https://example.com/menu.jpg\",{\"url\":\"https://example.com/menu2.jpg\"}]}")) {
+			ObjectNode payload = payload();
+			ObjectNode outside = (ObjectNode)payload.path(OUTSIDE_MENU);
+			outside.remove("price");
+			outside.setAll((ObjectNode)mapper.readTree(validFields));
+
+			ResponseDiagnostics.Report report = inspect(payload);
+
+			assertThat(report.held()).as(validFields).isFalse();
+			assertThat(report.baeminAllowed()).isTrue();
+			assertThat(report.modelEligible()).isFalse();
+			assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code)
+				.containsExactly("MENU_INCOMPLETE", "BAEMIN_GROUP_MEMBER_QUARANTINED");
+		}
+	}
+
+	@Test
 	void 최상위_메뉴_자체의_오류는_정상_외부_항목_격리와_함께_있어도_보류한다() {
 		for (String invalid : List.of(
 			"{\"__typename\":\"OtherEntity\",\"id\":\"safe\",\"name\":\"소금빵\"}",

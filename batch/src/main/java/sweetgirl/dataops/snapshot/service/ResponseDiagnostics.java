@@ -25,7 +25,7 @@ import tools.jackson.databind.node.MissingNode;
 @Component
 public class ResponseDiagnostics {
 	public static final String CONTRACT = "naver-response-v1";
-	public static final String VERSION = "menu-scope-v7-bounded-isolation";
+	public static final String VERSION = "menu-scope-v8-validated-isolation";
 	private static final String QUARANTINED_MEMBER = "BAEMIN_GROUP_MEMBER_QUARANTINED";
 	private static final int MAX_QUARANTINED_MENU_IDS = 1;
 	private static final Set<String> NON_BLOCKING_ISSUES = Set.of("MENU_INCOMPLETE", "BAEMIN_INCOMPLETE", QUARANTINED_MEMBER);
@@ -250,19 +250,7 @@ public class ResponseDiagnostics {
 			if (!menu.path("name").isString() || menu.path("name").asString().isBlank())
 				issues.add(new Issue("baemin.menus[].name", "BAEMIN_NAME_UNREADABLE", type(menu.path("name")), true));
 			names.add(menu.path("name").asString(""));
-			for (String field : List.of("price", "desc")) {
-				JsonNode value = menu.path(field);
-				if (!value.isNull() && !value.isMissingNode() && !value.isString()
-					&& !(field.equals("price") && value.isIntegralNumber()))
-					issues.add(new Issue("baemin.menus[]." + field, "BAEMIN_FIELD_TYPE_UNSUPPORTED", type(value), true));
-			}
-			JsonNode images = menu.path("images");
-			if (!images.isMissingNode() && !images.isNull() && !images.isArray())
-				issues.add(new Issue("baemin.menus[].images", "BAEMIN_IMAGE_UNSUPPORTED", type(images), true));
-			if (images.isArray()) for (JsonNode image : images) {
-				if (!image.isString() && !image.path("url").isString())
-					issues.add(new Issue("baemin.menus[].images[]", "BAEMIN_IMAGE_UNSUPPORTED", type(image), true));
-			}
+			inspectBaeminMenuFields(menu, "baemin.menus[]", issues);
 		}
 		inspectBaeminGroups(payload, baemin, ids, names, issues);
 		if (!names.equals(parsed.baeminMenus().stream().map(m -> m.name()).toList()))
@@ -295,6 +283,9 @@ public class ResponseDiagnostics {
 					continue;
 				}
 				if (ids.contains(id)) continue;
+				int before = issues.size();
+				inspectBaeminMenuFields(menu, "baemin.menuGroups[].menus[]", issues);
+				if (issues.size() != before) continue;
 				// 이름이 유일하게 대응되는 ID 불일치 한 건만 허용한다. 목록 누락으로 보이는 응답은 재수집한다.
 				if (Collections.frequency(names, menu.path("name").asString()) != 1) {
 					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
@@ -308,6 +299,22 @@ public class ResponseDiagnostics {
 				// 항목 ID는 보존된 원본으로 추적한다. 장애 지문에는 가게별 값이 아닌 구조 경로만 넣는다.
 				issues.add(new Issue("baemin.menuGroups[].menus", QUARANTINED_MEMBER, "reference", false));
 			}
+		}
+	}
+
+	private void inspectBaeminMenuFields(JsonNode menu, String path, List<Issue> issues) {
+		for (String field : List.of("price", "desc")) {
+			JsonNode value = menu.path(field);
+			if (!value.isNull() && !value.isMissingNode() && !value.isString()
+				&& !(field.equals("price") && value.isIntegralNumber()))
+				issues.add(new Issue(path + "." + field, "BAEMIN_FIELD_TYPE_UNSUPPORTED", type(value), true));
+		}
+		JsonNode images = menu.path("images");
+		if (!images.isMissingNode() && !images.isNull() && !images.isArray())
+			issues.add(new Issue(path + ".images", "BAEMIN_IMAGE_UNSUPPORTED", type(images), true));
+		if (images.isArray()) for (JsonNode image : images) {
+			if (!image.isString() && !image.path("url").isString())
+				issues.add(new Issue(path + ".images[]", "BAEMIN_IMAGE_UNSUPPORTED", type(image), true));
 		}
 	}
 
