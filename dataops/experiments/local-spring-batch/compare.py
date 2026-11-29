@@ -134,6 +134,7 @@ def run():
         subprocess.run(baseline.java_command(jar,'sweetgirl.dataops.migration.DataopsMigrationMain'),env=baseline.clean_env(),cwd=output,
             stdout=log,stderr=subprocess.STDOUT,check=True,timeout=120)
     for version in args.versions:(output/version).mkdir()
+    baseline.preserve_sources(output,jar)
     report=dict(manifest=dict(baseline_manifest=old_manifest,v1_jar_sha256=hashlib.sha256(jar.read_bytes()).hexdigest(),
         code_commit=baseline.command(['git','rev-parse','HEAD'],cwd=baseline.ROOT),
         code_diff_sha256=hashlib.sha256(baseline.command(['git','diff'],cwd=baseline.ROOT).encode()).hexdigest(),

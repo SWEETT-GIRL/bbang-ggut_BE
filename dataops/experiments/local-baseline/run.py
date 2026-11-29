@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import platform
 import socket
+import shutil
 import statistics
 import subprocess
 import sys
@@ -49,6 +50,22 @@ def digest(value):
 
 def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str) + '\n')
+
+
+def preserve_sources(output, jar):
+    """Keep a runnable binary and the measured local sources; never include dotenv/credentials."""
+    destination = output / 'baseline-source'
+    paths = [jar, *ROOT.glob('dataops/scripts/*.py'), *ROOT.glob('dataops/experiments/**/*.py'),
+             *ROOT.glob('dataops/experiments/**/*.json'), *ROOT.glob('dataops/experiments/**/*.sql'),
+             *ROOT.glob('dataops/experiments/**/*.yml'), *ROOT.glob('batch/src/main/java/sweetgirl/dataops/refresh/*.java')]
+    hashes = {}
+    for path in paths:
+        relative = path.relative_to(ROOT)
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        hashes[str(relative)] = hashlib.sha256(target.read_bytes()).hexdigest()
+    save(destination / 'sha256.json', hashes)
 
 
 def command(args, **kwargs):
@@ -375,6 +392,7 @@ def run_experiment():
                     'Recovery after advancing lease timestamps is an accelerated fixture, not measured two-hour natural recovery',
                     'Schema/policy error holds are expected outcomes; they do not prove every store was applied']}
     save(output / 'manifest.json', manifest)
+    preserve_sources(output, jar)
     with (output / 'migrate.log').open('w') as log:
         subprocess.run(java_command(jar, 'sweetgirl.dataops.migration.DataopsMigrationMain'), env=clean_env(),
                        cwd=output, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=120)
