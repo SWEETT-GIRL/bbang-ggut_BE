@@ -74,6 +74,9 @@ class HoldRecoveryTest(unittest.TestCase):
                  (("SOURCE_CONFLICT",), (), "REVIEW_REQUIRED"),
                  (("DELETION_EVIDENCE_REQUIRES_REVIEW",), (), "REVIEW_REQUIRED"),
                  (("MENU_POLICY_REVIEW_REQUIRED",), (), "MENU_DECISION_REQUIRED"),
+                 (("MENU_SOURCE_ID_CONFLICT",), (), "REVIEW_REQUIRED"),
+                 (("MENU_BEVERAGE_REVIEW_REQUIRED",), (), "MENU_DECISION_REQUIRED"),
+                 (("MIXED_MENU_SET_REVIEW_REQUIRED",), (), "MENU_DECISION_REQUIRED"),
                  ((), ("MENU_CONTAINER_MISSING",), "AGENT_REQUIRED"),
                  ((), ("PRICE_SHAPE_UNSUPPORTED",), "AGENT_REQUIRED"),
                  ((), ("STALE_ATTEMPT",), "SUPERSEDED")]
