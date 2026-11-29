@@ -15,6 +15,7 @@ public final class RefreshReceipt {
     public static String outcome(String captureId, JsonNode receipt) {
         validate(captureId, receipt, false);
         JsonNode apply = receipt.path("automaticApply");
+        if (receipt.path("imageSync").path("held").asLong() > 0) return "HELD";
         if (apply.path("held").asLong() > 0 || !apply.path("observationHold").isNull()
                 && !apply.path("observationHold").isMissingNode()) return "HELD";
         return receipt.path("assessment").asString();
@@ -31,6 +32,17 @@ public final class RefreshReceipt {
     }
 
     private static void validate(String captureId, JsonNode receipt, boolean allowExpiry) {
+        if (receipt.has("imageSync")) {
+            JsonNode images = receipt.path("imageSync");
+            if (!captureId.equals(images.path("captureId").asString()) || !images.path("pending").isIntegralNumber()
+                    || images.path("pending").asLong() != 0 || !images.path("items").isArray())
+                throw new IllegalStateException("Unresolved image synchronization");
+            for (JsonNode image : images.path("items")) {
+                if (!Set.of("COMPLETED", "HELD", "SUPERSEDED").contains(image.path("status").asString())
+                        || image.path("cleanupPending").asLong(-1) != 0)
+                    throw new IllegalStateException("Unresolved image operation");
+            }
+        }
         JsonNode apply = receipt.path("automaticApply");
         if (!captureId.equals(receipt.path("captureId").asString())
                 || !captureId.equals(apply.path("captureId").asString()))

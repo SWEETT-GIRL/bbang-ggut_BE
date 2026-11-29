@@ -44,6 +44,7 @@ OPTIONAL = {
     'DATAOPS_PROD_DB_USERNAME', 'DATAOPS_PROD_DB_PASSWORD',
     'DATAOPS_AUTO_APPLY_ENABLED', 'DATAOPS_AUTO_APPLY_DB_USERNAME', 'DATAOPS_AUTO_APPLY_DB_PASSWORD',
     'ADMIN_API_KEY', 'WAS_SERVER_URL',
+    'DATAOPS_IMAGE_SYNC_API_KEY', 'DATAOPS_IMAGE_SYNC_ENABLED',
 }
 # dataops 명령은 dataops 스키마 없이는 의미가 없다
 DATAOPS_REQUIRED = {'DATAOPS_DB_URL', 'DATAOPS_DB_USERNAME', 'DATAOPS_DB_PASSWORD', 'DATAOPS_API_KEY'}
@@ -270,6 +271,17 @@ def execution_environment(env, command):
         if automatic not in ('true', 'false'):
             raise ValueError('DATAOPS_AUTO_APPLY_ENABLED must be true or false')
         selected['DATAOPS_AUTO_APPLY_ENABLED'] = automatic
+        images = env.get('DATAOPS_IMAGE_SYNC_ENABLED', 'false') if live_refresh else 'false'
+        if images not in ('true', 'false'):
+            raise ValueError('DATAOPS_IMAGE_SYNC_ENABLED must be true or false')
+        selected['DATAOPS_IMAGE_SYNC_ENABLED'] = images
+        if images == 'true':
+            if automatic != 'true':
+                raise ValueError('Image sync requires automatic apply')
+            required = required | {'DATAOPS_IMAGE_SYNC_API_KEY', 'WAS_SERVER_URL'}
+            selected.pop('ADMIN_API_KEY', None)
+        else:
+            selected.pop('DATAOPS_IMAGE_SYNC_API_KEY', None)
         if automatic == 'true':
             required = required | {'DATAOPS_AUTO_APPLY_DB_USERNAME', 'DATAOPS_AUTO_APPLY_DB_PASSWORD'}
         else:
@@ -278,6 +290,8 @@ def execution_environment(env, command):
         full = env.get('DATAOPS_FULL_CYCLE_ENABLED', 'false')
         if full not in ('true', 'false'):
             raise ValueError('DATAOPS_FULL_CYCLE_ENABLED must be true or false')
+        if images == 'true' and command[0] == 'dataops-nightly' and full != 'true':
+            raise ValueError('Image sync requires the full freshness cycle for dataops-nightly')
         if command[0] == 'dataops-cycle' or (command[0] == 'dataops-nightly' and full == 'true'):
             required = required | {'DB_URL', 'DATAOPS_PROD_DB_USERNAME', 'DATAOPS_PROD_DB_PASSWORD',
                                    'DATA_GO_KR_SERVICE_KEY'}

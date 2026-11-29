@@ -199,10 +199,18 @@ def submit_retained(server, record, auto_apply=False):
                 item.get("status") == "EXCLUDED" for item in applied.get("items", [])):
             raise ValueError("automatic apply exclusion totals disagree")
         result = {**result, "automaticApply": applied}
+        if applied['failed'] == 0 and applied['unknown'] == 0 and applied.get('observationHold') is None:
+            from menu_image_sync import synchronize
+            images = synchronize(server, request['observationId'])
+            if images is not None:
+                result['imageSync'] = images
     return result
 
 
 def safe_server(server, auto_apply=False):
+    if auto_apply:
+        from menu_image_sync import configuration
+        configuration()
     response = requests.get(f"{server}/api/snapshots/capabilities", headers=server_headers(), timeout=10)
     response.raise_for_status()
     data = response.json()["data"]

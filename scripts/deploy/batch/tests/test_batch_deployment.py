@@ -279,6 +279,22 @@ esac
 
 class RunnerParametersTest(unittest.TestCase):
 
+    def test_image_sync_uses_dedicated_key_without_forwarding_admin_key(self):
+        env = {key: 'value' for key in runner.DATAOPS_REQUIRED}
+        env.update(DATAOPS_DB_URL='jdbc:postgresql://rds/dataops?sslmode=require',
+                   DB_URL='jdbc:postgresql://rds/soboro', DATAOPS_PROD_DB_USERNAME='reader',
+                   DATAOPS_PROD_DB_PASSWORD='test', DATA_GO_KR_SERVICE_KEY='test',
+                   DATAOPS_AUTO_APPLY_DB_USERNAME='writer', DATAOPS_AUTO_APPLY_DB_PASSWORD='test',
+                   DATAOPS_IMAGE_SYNC_ENABLED='true', ADMIN_API_KEY='old-admin-test-key')
+        with self.assertRaises(ValueError): runner.execution_environment(env, ['dataops-cycle', 'run'])
+        env.update(DATAOPS_IMAGE_SYNC_API_KEY='dedicated-image-test-key-32-characters', WAS_SERVER_URL='https://api.example.test')
+        selected = runner.execution_environment(env, ['dataops-cycle', 'run'])
+        self.assertNotIn('ADMIN_API_KEY', selected)
+        self.assertEqual(selected['DATAOPS_IMAGE_SYNC_API_KEY'], env['DATAOPS_IMAGE_SYNC_API_KEY'])
+        disabled = runner.execution_environment(env, ['job', 'example'])
+        self.assertNotIn('DATAOPS_IMAGE_SYNC_API_KEY', disabled)
+        self.assertEqual(disabled['DATAOPS_IMAGE_SYNC_ENABLED'], 'false')
+
     def test_전체_루프는_조회_계정을_요구하고_로컬_이관없이_원본을_영속_볼륨에_저장한다(self):
         env = {key: 'value' for key in runner.DATAOPS_REQUIRED}
         env.update(DATAOPS_DB_URL='jdbc:postgresql://rds/dataops?sslmode=require',
