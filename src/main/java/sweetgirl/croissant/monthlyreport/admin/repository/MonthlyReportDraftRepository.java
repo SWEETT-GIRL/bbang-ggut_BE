@@ -21,6 +21,12 @@ public interface MonthlyReportDraftRepository extends JpaRepository<MonthlyRepor
 
 	long countByRunIdAndState(UUID runId, State state);
 
+	@Query("""
+			select d.id.memberId from MonthlyReportDraft d
+			where d.runId = :runId and d.state = :state order by d.id.memberId
+			""")
+	List<Long> findMemberIdsByRunIdAndState(@Param("runId") UUID runId, @Param("state") State state);
+
 	List<MonthlyReportDraft> findByRunIdAndStateIn(UUID runId, Collection<State> states);
 
 	Slice<MonthlyReportDraft> findByRunIdOrderByIdMemberId(UUID runId, Pageable pageable);
