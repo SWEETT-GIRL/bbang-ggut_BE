@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
@@ -117,16 +118,20 @@ class CaptureSpool:
                    "receipt": result})
 
     @contextmanager
-    def exclusive(self):
-        # Current deployment target is macOS. A released file lock survives neither crash nor reboot.
+    def exclusive(self, timeout_seconds=0):
         import fcntl
         if self._owns_lock():
             raise RuntimeError("capture worker lock is already held by this caller")
         with open(self.root / ".worker.lock", "a") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as error:
-                raise RuntimeError("another capture worker is active") from error
+            deadline = time.monotonic() + timeout_seconds if timeout_seconds > 0 else None
+            while True:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError as error:
+                    if deadline is None or time.monotonic() >= deadline:
+                        raise RuntimeError("another capture worker is active") from error
+                    time.sleep(0.01)
             self._lock_owner = (os.getpid(), threading.get_ident())
             self._usage_bytes = None
             self._usage_stamp = None

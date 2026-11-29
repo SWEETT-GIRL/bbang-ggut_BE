@@ -28,6 +28,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.configuration.support.MapJobRegistry;
 import org.springframework.batch.core.job.Job;
@@ -162,8 +165,9 @@ class RefreshChunkPostgresTest {
         }
     }
 
-    @Test
-    void failure_after_reader_update_rolls_back_ledger_and_persisted_checkpoint() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={1,4})
+    void failure_after_reader_update_rolls_back_ledger_and_persisted_checkpoint(int workers) throws Exception {
         FakeRemote remote = new FakeRemote();
         AtomicBoolean registered = new AtomicBoolean();
         AtomicInteger callbacks = new AtomicInteger();
@@ -179,7 +183,7 @@ class RefreshChunkPostgresTest {
                         throw new IllegalStateException("Injected failure after ItemStream.update");
                     }
                 });
-            });
+            },5,workers);
 
             assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
             assertThat(callbacks).hasValue(1);
@@ -191,7 +195,7 @@ class RefreshChunkPostgresTest {
         }
 
         try (RefreshWorkRepository work = preparedWork()) {
-            JobExecution resumed = launch(work, remote.client, ignored -> {});
+            JobExecution resumed = launch(work, remote.client, ignored -> {},5,workers);
             assertThat(resumed.getStatus()).isEqualTo(BatchStatus.COMPLETED);
             assertThat(resumed.getJobInstance().getId()).isEqualTo(failed.getJobInstance().getId());
             assertThat(checkpoint(persisted(resumed))).isEqualTo(20);
@@ -248,6 +252,48 @@ class RefreshChunkPostgresTest {
         catch (Exception failure) { work.close(); throw failure; }
     }
 
+    static java.util.stream.Stream<Arguments> concurrencyConfigurations() {
+        return java.util.stream.Stream.of(1,5,10).flatMap(chunk ->
+            java.util.stream.Stream.of(1,2,4).map(workers -> Arguments.of(chunk,workers)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("concurrencyConfigurations")
+    void concurrent_collection_preserves_transaction_and_restarts_remote_partial_success(int chunk, int workers) throws Exception {
+        FakeRemote remote = new FakeRemote();
+        remote.failAt = 8;
+        Thread owner = Thread.currentThread();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertThat(Thread.currentThread()).isSameAs(owner);
+            return null;
+        }).when(remote.client).validateCollection(any());
+        when(remote.client.collectValidated(any())).thenAnswer(invocation -> {
+            assertThat(Thread.currentThread()).isNotSameAs(owner);
+            RefreshWorkRepository.Work target = invocation.getArgument(0);
+            return new RefreshWorkerClient.Prepared(target,"a".repeat(64));
+        });
+        JobExecution failed;
+        List<Map<String,Object>> identities;
+        try (RefreshWorkRepository work = preparedWork()) {
+            identities = captures();
+            failed = launch(work,remote.client,ignored -> {},chunk,workers);
+            assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
+            assertThat(checkpoint(persisted(failed))).isEqualTo(7/chunk*chunk);
+            assertThat(ready()).isEqualTo(7/chunk*chunk);
+            assertThat(remote.effects).hasSize(7);
+        }
+        try (RefreshWorkRepository work = preparedWork()) {
+            JobExecution completed = launch(work,remote.client,ignored -> {},chunk,workers);
+            assertThat(completed.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+            assertThat(completed.getJobInstance().getId()).isEqualTo(failed.getJobInstance().getId());
+            assertThat(checkpoint(persisted(completed))).isEqualTo(20);
+            assertThat(ready()).isEqualTo(20);
+            assertThat(reserved()).isZero();
+            assertThat(remote.effects).hasSize(20);
+            assertThat(captures()).isEqualTo(identities);
+        }
+    }
+
     private void prepare(RefreshWorkRepository work) {
         work.plan(runId,20,"http://localhost:1",workDir);
         work.prepareClaims(runId);
@@ -255,6 +301,12 @@ class RefreshChunkPostgresTest {
 
     @SuppressWarnings("removal")
     private JobExecution launch(RefreshWorkRepository work, RefreshWorkerClient client, Consumer<StepExecution> afterWrite) throws Exception {
+        return launch(work,client,afterWrite,5,1);
+    }
+
+    @SuppressWarnings("removal")
+    private JobExecution launch(RefreshWorkRepository work, RefreshWorkerClient client, Consumer<StepExecution> afterWrite,
+                                int chunkSize, int workers) throws Exception {
         JobRepository repository = RefreshBatchMain.repository(work.dataSource(),work.transactionManager());
         RefreshItemReader reader = new RefreshItemReader(work,runId);
         RefreshItemWriter writer = new RefreshItemWriter(client,work,runId);
@@ -262,11 +314,22 @@ class RefreshChunkPostgresTest {
         StepExecutionListener listener = new StepExecutionListener() {
             @Override public void beforeStep(StepExecution stepExecution) { executing.set(stepExecution); }
         };
-        Step step = new StepBuilder("refresh-items",repository)
-            .<RefreshWorkRepository.Work,RefreshWorkerClient.Prepared>chunk(5,work.transactionManager())
-            .reader(reader).processor(new RefreshItemProcessor(client))
-            .writer(chunk -> { writer.write(chunk); afterWrite.accept(executing.get()); })
-            .listener(listener).build();
+        Step step;
+        if (workers == 1) {
+            step = new StepBuilder("refresh-items",repository)
+                .<RefreshWorkRepository.Work,RefreshWorkerClient.Prepared>chunk(chunkSize,work.transactionManager())
+                .reader(reader).processor(new RefreshItemProcessor(client))
+                .writer(chunk -> { writer.write(chunk); afterWrite.accept(executing.get()); })
+                .listener(listener).build();
+        } else {
+            RefreshAsyncProcessor processor = new RefreshAsyncProcessor(client,workers,chunkSize);
+            RefreshAsyncWriter asyncWriter = new RefreshAsyncWriter(writer);
+            step = new StepBuilder("refresh-items",repository)
+                .<RefreshWorkRepository.Work,java.util.concurrent.Future<RefreshWorkerClient.Prepared>>chunk(chunkSize,work.transactionManager())
+                .reader(reader).processor(processor)
+                .writer(chunk -> { asyncWriter.write(chunk); afterWrite.accept(executing.get()); })
+                .listener(listener).listener((StepExecutionListener)processor).build();
+        }
         assertThat(step).isInstanceOf(TaskletStep.class);
         Job job = new JobBuilder("refresh-chunk-test",repository).start(step).build();
         MapJobRegistry registry = new MapJobRegistry();
@@ -297,6 +360,8 @@ class RefreshChunkPostgresTest {
         private Connection closeOwner;
 
         private FakeRemote() throws Exception {
+            when(client.collectValidated(any())).thenAnswer(invocation ->
+                new RefreshWorkerClient.Prepared(invocation.getArgument(0),"a".repeat(64)));
             when(client.collect(any())).thenAnswer(invocation -> {
                 RefreshWorkRepository.Work target = invocation.getArgument(0);
                 collected.add(target.ordinal());

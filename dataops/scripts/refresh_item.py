@@ -46,18 +46,18 @@ def prepare_context(targets, directory):
                          'recovery': recovery.metadata(request)})
 
 
-def retained_observation(spool, request, recovery, context, allow_collection):
+def retained_observation(spool, request, recovery, context, allow_collection, fetched=None, observed_at=None):
     path = spool.path(request['observationId'])
     fetched_now = not path.exists()
     if fetched_now:
         if not allow_collection:
             raise RuntimeError('Collected observation missing; refusing refetch during submission')
-        fetched = sync_worker.fetch_place(request['externalId'])
+        fetched = fetched if fetched is not None else sync_worker.fetch_place(request['externalId'])
         if fetched.blocked or fetched.kind == 'BLOCKED':
             raise CollectionBlocked('Collection blocked by source')
         if fetched.payload is None:
             raise RuntimeError('Fetch did not yield a usable observation: ' + fetched.kind)
-        body = {**request, 'observedAt': datetime.now(timezone.utc).isoformat(), 'payload': fetched.payload}
+        body = {**request, 'observedAt': observed_at or datetime.now(timezone.utc).isoformat(), 'payload': fetched.payload}
         metadata = asdict(fetched)
         metadata.pop('payload')
         spool.retain(request['observationId'], body, metadata,
@@ -70,11 +70,37 @@ def retained_observation(spool, request, recovery, context, allow_collection):
     return record, fetched_now
 
 
+def collect(server, request, receipt_path, context_path):
+    sync_worker.safe_server(server, auto_apply=True)
+    spool = CaptureSpool()
+    context = json.loads(context_path.read_text()) if context_path is not None else None
+    if context is not None and context['identity'] != {key: request[key] for key in ('storeId','source','externalId')}:
+        raise ValueError('Recovery context identity mismatch')
+    with spool.exclusive(timeout_seconds=30):
+        recovery = HoldRecovery(spool, time.time(), scan=context_path is None)
+        retained = spool.path(request['observationId']).exists()
+        if retained:
+            record, _ = retained_observation(spool, request, recovery, context, False)
+    if not retained:
+        # 네트워크 대기만 병렬화한다. 파일 저장/용량 검사와 기존 원본 확인은 잠금 안에서 수행한다.
+        fetched = sync_worker.fetch_place(request['externalId'])
+        observed_at = datetime.now(timezone.utc).isoformat()
+        with spool.exclusive(timeout_seconds=30):
+            record, _ = retained_observation(spool, request, recovery, context, True, fetched, observed_at)
+    atomic_json(receipt_path, {'captureId': record['capture_id'], 'storeId': request['storeId'],
+                              'attemptSeq': request['attemptSeq'], 'requestDigest': record['request_digest'],
+                              'collected': True})
+    if not retained:
+        time.sleep(sync_worker.REQUEST_INTERVAL_SECONDS)
+
+
 def execute(server, request, receipt_path, context_path=None, phase='all', expected_digest=None):
     if phase not in ('collect', 'submit', 'all'):
         raise ValueError('Unknown refresh phase')
     if expected_digest is not None and phase != 'submit':
         raise ValueError('Expected digest is only valid for submission')
+    if phase == 'collect':
+        return collect(server, request, receipt_path, context_path)
     if phase != 'submit':
         sync_worker.safe_server(server, auto_apply=True)
     spool = CaptureSpool()
@@ -88,15 +114,10 @@ def execute(server, request, receipt_path, context_path=None, phase='all', expec
             raise ValueError('Collected observation changed before submission')
         if phase == 'submit':
             sync_worker.safe_server(server, auto_apply=True)
-        if phase == 'collect':
-            receipt = {'captureId': record['capture_id'], 'storeId': request['storeId'],
-                       'attemptSeq': request['attemptSeq'], 'requestDigest': record['request_digest'],
-                       'collected': True}
-        else:
-            # 로컬 ACK가 있어도 서버에 재대사한다. 이전 미확정 응답이 해소됐을 수 있다.
-            receipt = sync_worker.submit_retained(server, record, auto_apply=True)
-            spool.acknowledge(record, receipt)
-            recovery.observe(spool.read(spool.path(request['observationId'])), time.time())
+        # 로컬 ACK가 있어도 서버에 재대사한다. 이전 미확정 응답이 해소됐을 수 있다.
+        receipt = sync_worker.submit_retained(server, record, auto_apply=True)
+        spool.acknowledge(record, receipt)
+        recovery.observe(spool.read(spool.path(request['observationId'])), time.time())
         atomic_json(receipt_path, receipt)
         if fetched_now:
             time.sleep(sync_worker.REQUEST_INTERVAL_SECONDS)

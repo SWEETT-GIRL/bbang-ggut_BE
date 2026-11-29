@@ -97,7 +97,17 @@ public final class RefreshBatchMain {
         result.put("jobStatus",execution.getStatus().name());
         result.put("jobExitStatus",execution.getExitStatus().getExitCode());
         result.put("processingModel","CHUNK");
+        result.put("requestedChunkSize",options.chunkSize());
+        result.put("requestedCollectionWorkers",options.collectionWorkers());
         result.put("chunkSize",options.chunkSize());
+        result.put("collectionWorkers",options.collectionWorkers());
+        result.put("effectiveConfigurationKnown",false);
+        execution.getStepExecutions().stream().filter(step -> "refresh-items".equals(step.getStepName())).findFirst()
+            .ifPresent(step -> {
+                result.put("chunkSize",step.getExecutionContext().getInt("chunkSize",options.chunkSize()));
+                result.put("collectionWorkers",step.getExecutionContext().getInt("collectionWorkers",1));
+                result.put("effectiveConfigurationKnown",step.getExecutionContext().containsKey("collectionWorkers"));
+            });
         result.put("completedAt",Instant.now().toString());
         return result;
     }
@@ -121,7 +131,12 @@ public final class RefreshBatchMain {
     }
 
     record Options(UUID runId, int limit, String server, Path workDir, String python, Path worker,
-                   java.util.List<Long> selected, Path spool, double maxSeconds, Path recoveryWorker, int chunkSize) {
+                   java.util.List<Long> selected, Path spool, double maxSeconds, Path recoveryWorker, int chunkSize,
+                   int collectionWorkers) {
+        Options(UUID runId, int limit, String server, Path workDir, String python, Path worker,
+                java.util.List<Long> selected, Path spool, double maxSeconds, Path recoveryWorker, int chunkSize) {
+            this(runId,limit,server,workDir,python,worker,selected,spool,maxSeconds,recoveryWorker,chunkSize,1);
+        }
         Options(UUID runId, int limit, String server, Path workDir, String python, Path worker,
                 java.util.List<Long> selected, Path spool, double maxSeconds, Path recoveryWorker) {
             this(runId,limit,server,workDir,python,worker,selected,spool,maxSeconds,recoveryWorker,5);
@@ -130,7 +145,7 @@ public final class RefreshBatchMain {
             Map<String, String> values = new HashMap<>();
             for (int index=0; index<args.length; index+=2) {
                 if (index+1 == args.length || !java.util.Set.of("--run-id","--limit","--server","--work-dir","--python","--worker",
-                        "--store-ids","--spool-dir","--max-seconds","--recovery-worker","--chunk-size").contains(args[index])
+                        "--store-ids","--spool-dir","--max-seconds","--recovery-worker","--chunk-size","--collection-workers").contains(args[index])
                         || values.put(args[index],args[index+1]) != null) throw new IllegalArgumentException("Invalid arguments");
             }
             int limit = Integer.parseInt(values.getOrDefault("--limit", "20"));
@@ -147,10 +162,13 @@ public final class RefreshBatchMain {
                     || !Double.isFinite(maxSeconds) || maxSeconds <= 0) throw new IllegalArgumentException("Invalid refresh scope or budget");
             int chunkSize = Integer.parseInt(values.getOrDefault("--chunk-size","5"));
             if (chunkSize<1 || chunkSize>100) throw new IllegalArgumentException("Chunk size must be 1..100");
+            int collectionWorkers = Integer.parseInt(values.getOrDefault("--collection-workers","1"));
+            if (collectionWorkers<1 || collectionWorkers>4) throw new IllegalArgumentException("Collection workers must be 1..4");
             return new Options(UUID.fromString(values.get("--run-id")), limit, uri.toString(), workDir, values.getOrDefault("--python","python3"),
                 Path.of(values.get("--worker")).toAbsolutePath().normalize(), selected,
                 Path.of(values.getOrDefault("--spool-dir",workDir.resolve("spool").toString())).toAbsolutePath().normalize(), maxSeconds,
-                selected.isEmpty() && values.containsKey("--recovery-worker") ? Path.of(values.get("--recovery-worker")).toAbsolutePath() : null, chunkSize);
+                selected.isEmpty() && values.containsKey("--recovery-worker") ? Path.of(values.get("--recovery-worker")).toAbsolutePath() : null,
+                chunkSize, collectionWorkers);
         }
     }
 }

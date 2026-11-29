@@ -34,7 +34,9 @@ public class RefreshBatchConfiguration {
     @Bean JdbcTransactionManager transactionManager(RefreshWorkRepository workRepository) { return workRepository.transactionManager(); }
     @Bean JobRegistry jobRegistry() { return new MapJobRegistry(); }
     @Bean TaskExecutor batchTaskExecutor() { return new SyncTaskExecutor(); }
-    @Bean RefreshStepListener refreshStepListener() { return new RefreshStepListener(); }
+    @Bean RefreshStepListener refreshStepListener(RefreshBatchMain.Options options) {
+        return new RefreshStepListener(options.chunkSize(),options.collectionWorkers());
+    }
     @Bean RefreshWorkerClient refreshWorkerClient(RefreshBatchMain.Options options, RefreshWorkRepository workRepository) {
         return new RefreshWorkerClient(options,workRepository);
     }
@@ -48,6 +50,11 @@ public class RefreshBatchConfiguration {
     RefreshItemProcessor refreshItemProcessor(RefreshWorkerClient workerClient) { return new RefreshItemProcessor(workerClient); }
 
     @Bean @StepScope
+    RefreshAsyncProcessor refreshAsyncProcessor(RefreshWorkerClient workerClient, RefreshBatchMain.Options options) {
+        return new RefreshAsyncProcessor(workerClient, options.collectionWorkers(), options.chunkSize());
+    }
+
+    @Bean @StepScope
     RefreshItemWriter refreshItemWriter(RefreshWorkerClient workerClient, RefreshWorkRepository workRepository,
                                         @Value("#{jobParameters['runId']}") String runId) {
         return new RefreshItemWriter(workerClient,workRepository,UUID.fromString(runId));
@@ -59,7 +66,12 @@ public class RefreshBatchConfiguration {
     @Bean
     Step refreshItemsStep(JobRepository jobRepository, JdbcTransactionManager transactionManager,
                           RefreshBatchMain.Options options, RefreshItemReader reader, RefreshItemProcessor processor,
-                          RefreshItemWriter writer, RefreshStepListener listener) {
+                          RefreshItemWriter writer, RefreshStepListener listener, RefreshAsyncProcessor asyncProcessor) {
+        if (options.collectionWorkers() > 1)
+            return new StepBuilder("refresh-items",jobRepository)
+                .<RefreshWorkRepository.Work,java.util.concurrent.Future<RefreshWorkerClient.Prepared>>chunk(options.chunkSize(),transactionManager)
+                .reader(reader).processor(asyncProcessor).writer(new RefreshAsyncWriter(writer))
+                .listener(listener).listener((org.springframework.batch.core.listener.StepExecutionListener)asyncProcessor).build();
         return new StepBuilder("refresh-items",jobRepository)
             .<RefreshWorkRepository.Work,RefreshWorkerClient.Prepared>chunk(options.chunkSize(),transactionManager)
             .reader(reader).processor(processor).writer(writer)

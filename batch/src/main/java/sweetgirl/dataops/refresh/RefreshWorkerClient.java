@@ -20,8 +20,18 @@ public class RefreshWorkerClient {
     }
 
     public Prepared collect(RefreshWorkRepository.Work target) throws Exception {
+        validateCollection(target);
+        return collectValidated(target);
+    }
+
+    public void validateCollection(RefreshWorkRepository.Work target) {
         requireBudget();
         workRepository.requireRetainedEvidence(target, options.spool());
+    }
+
+    // DB 근거 검사를 마친 작업의 외부 I/O만 수행한다. JDBC 연결은 소유 스레드에 남긴다.
+    public Prepared collectValidated(RefreshWorkRepository.Work target) throws Exception {
+        requireBudget();
         JsonNode collected = invoke(target, "collect", null);
         String digest = collected.path("requestDigest").asString("");
         if (!collected.path("collected").asBoolean() || !target.captureId().toString().equals(collected.path("captureId").asString())
@@ -79,7 +89,7 @@ public class RefreshWorkerClient {
     }
 
     private JsonNode invoke(RefreshWorkRepository.Work target, String phase, String digest) throws Exception {
-        Path request = options.workDir().resolve("item-request.json");
+        Path request = options.workDir().resolve("item-request-" + target.captureId() + ".json");
         Path receipt = options.workDir().resolve(phase + "-" + target.captureId() + ".json");
         write(request, Map.of("storeId",target.storeId(),"source","NAVER","externalId",target.externalId(),
             "observationId",target.captureId().toString(),"attemptSeq",target.attemptSeq()));
