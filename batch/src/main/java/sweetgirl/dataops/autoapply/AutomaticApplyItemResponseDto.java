@@ -9,6 +9,7 @@ public record AutomaticApplyItemResponseDto(long proposalId, String status, Stri
 	public static AutomaticApplyItemResponseDto from(AutomaticApplyQueryService.ProposalStateResponseDto proposal) {
 		String status = switch (proposal.status()) {
 			case APPROVED -> "ALREADY_APPLIED";
+			case EXCLUDED -> "EXCLUDED";
 			case APPLYING, UNKNOWN -> "UNKNOWN";
 			case FAILED -> CONFLICTS.contains(proposal.reason()) ? "HELD" : "FAILED";
 			default -> "HELD";

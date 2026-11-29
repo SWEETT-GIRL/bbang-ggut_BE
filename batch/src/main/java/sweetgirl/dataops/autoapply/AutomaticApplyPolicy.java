@@ -30,6 +30,19 @@ public class AutomaticApplyPolicy {
 
 	public void verify(ChangeProposal proposal, AutomaticCandidate candidate, long storeId,
 			Map<String, ProvenanceSource> provenance, boolean registeredPriceBaseline) {
+		verifyCandidate(proposal, candidate, storeId);
+		verifyProvenance(candidate, provenance, registeredPriceBaseline);
+		verifyValue(candidate);
+	}
+
+	public void verifyExclusion(ChangeProposal proposal, AutomaticCandidate candidate, long storeId,
+			Map<String, ProvenanceSource> provenance) {
+		verifyCandidate(proposal, candidate, storeId);
+		// 운영 값을 쓰지 않으므로 최초 출처 등록은 요구하지 않지만 사용자·관리자와 다른 출처는 보호한다.
+		verifyProvenance(candidate, provenance, true, true);
+	}
+
+	private void verifyCandidate(ChangeProposal proposal, AutomaticCandidate candidate, long storeId) {
 		if (proposal.getStoreId() != storeId || proposal.getId() != candidate.proposalId()
 			|| !Objects.equals(proposal.getTarget(), candidate.target())
 			|| proposal.getSource() != candidate.source()
@@ -39,12 +52,15 @@ public class AutomaticApplyPolicy {
 		String note = Objects.toString(proposal.getReviewNote(), "");
 		if (note.contains("SOURCE_CONFLICT") || note.contains("PRODUCER_CONFLICT")
 			|| note.contains("다른 값을 제안")) hold(AutomaticApplyException.Reason.SOURCE_CONFLICT);
-		verifyProvenance(candidate, provenance, registeredPriceBaseline);
-		verifyValue(candidate);
 	}
 
 	private void verifyProvenance(AutomaticCandidate candidate, Map<String, ProvenanceSource> provenance,
 			boolean registeredPriceBaseline) {
+		verifyProvenance(candidate, provenance, registeredPriceBaseline, false);
+	}
+
+	private void verifyProvenance(AutomaticCandidate candidate, Map<String, ProvenanceSource> provenance,
+			boolean registeredPriceBaseline, boolean exclusion) {
 		String target = candidate.target();
 		if (candidate.source() != ProvenanceSource.NAVER && candidate.source() != ProvenanceSource.BAEMIN)
 			hold(AutomaticApplyException.Reason.SOURCE_UNSUPPORTED);
@@ -68,7 +84,7 @@ public class AutomaticApplyPolicy {
 		}
 		if (previous != null && previous != candidate.source()) hold(AutomaticApplyException.Reason.SOURCE_CONFLICT);
 		if (candidate.source() == ProvenanceSource.BAEMIN && !target.startsWith("menu.add.") && previous == null
-			&& !(registeredPriceBaseline && target.matches("menu\\.\\d+\\.price")))
+			&& !exclusion && !(registeredPriceBaseline && target.matches("menu\\.\\d+\\.price")))
 			hold(AutomaticApplyException.Reason.SOURCE_UNKNOWN);
 	}
 

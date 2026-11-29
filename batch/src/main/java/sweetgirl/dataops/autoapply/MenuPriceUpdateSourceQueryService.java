@@ -75,6 +75,21 @@ public class MenuPriceUpdateSourceQueryService {
 		return new Verification(bootstrap, new MenuPriceRevision(menuId, current.name(), current.updatedAt()));
 	}
 
+	public Optional<MenuUpdateEvidencePolicy.ExclusionEvidence> findExclusion(
+			AutomaticApplyQueryService.CaptureResponseDto capture, AutomaticCandidate candidate) {
+		Matcher target = TARGET.matcher(candidate.target());
+		if (!target.matches() || candidate.source() != ProvenanceSource.BAEMIN) return Optional.empty();
+		ServingReader reader = readers.getIfAvailable();
+		if (reader == null) throw hold(AutomaticApplyException.Reason.SERVING_READER_UNAVAILABLE);
+		List<MenuUpdateState> menus = reader.findMenuUpdateStates(capture.request().storeId());
+		MenuUpdateState current = menus.stream().filter(menu -> menu.menuId() == Long.parseLong(target.group(1))).findFirst()
+			.orElseThrow(() -> hold(AutomaticApplyException.Reason.CANDIDATE_CONFLICT));
+		if (current.userAdded()) throw hold(AutomaticApplyException.Reason.PROTECTED_SOURCE);
+		if (menus.stream().filter(menu -> ReconcileService.menuKey(menu.name()).equals(ReconcileService.menuKey(current.name()))).count() != 1)
+			throw hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);
+		return evidencePolicy.exclusion(candidate, capture.request().payload(), capture.request().externalId(), current.name());
+	}
+
 	private Optional<Registration> findRegistration(long storeId, long menuId) {
 		return jdbc.query("SELECT external_id,source_menu_id,menu_name,baseline_price "
 			+ "FROM menu_price_update_source WHERE store_id=? AND menu_id=? AND source='BAEMIN'",

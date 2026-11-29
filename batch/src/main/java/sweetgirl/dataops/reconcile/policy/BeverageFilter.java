@@ -125,6 +125,21 @@ public class BeverageFilter {
 		return DESCRIPTION_DRINK_END.matcher(explanation).find() ? Optional.of(DESCRIPTION_DRINK_REASON) : Optional.empty();
 	}
 
+	/** 기존 메뉴의 갱신 제외는 그룹이나 용량만으로 판단하지 않는다. */
+	public Optional<String> clearBeverageReason(String menuName, String description) {
+		String name = stripParenGroups(menuName.toLowerCase(Locale.ROOT)).strip();
+		int drink = lastEndOfAny(name, BEVERAGE_TYPE);
+		int dessert = lastEndOfAny(name, DESSERT_TYPE);
+		int meal = lastEndOfAny(name, NON_DESSERT_TYPE);
+		boolean flavor = dessert > 0 && DESSERT_FLAVOR_SUFFIX.matcher(name.substring(dessert).strip()).matches();
+		if (!flavor && isExcluded(menuName, null) && drink >= 0 && drink > dessert && drink > meal
+			&& !DESCRIPTION_CONTEXT.matcher(name).find()
+			&& !java.util.regex.Pattern.compile(MenuProductTerms.pattern("compositionIngredientSuffix"))
+				.matcher(name.substring(drink)).find()) return Optional.of("BEVERAGE_NAME");
+		return newMenuExclusionReason(menuName, null, description)
+			.filter(DESCRIPTION_DRINK_REASON::equals);
+	}
+
 	public boolean isExcluded(String menuName, String groupName) {
 		if (isPoke(menuName)) return true;
 		// 1. 배민 그룹명 — 가장 정확

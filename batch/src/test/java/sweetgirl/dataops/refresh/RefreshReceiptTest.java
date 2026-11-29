@@ -14,6 +14,18 @@ class RefreshReceiptTest {
             "items":[{"status":"APPLIED"},{"status":"APPLIED"}]}}
             """);
     }
+    @Test void exclusions_are_completed_decisions_not_holds_and_totals_must_match() {
+        tools.jackson.databind.node.ObjectNode receipt = receipt();
+        tools.jackson.databind.node.ObjectNode apply = (tools.jackson.databind.node.ObjectNode)receipt.path("automaticApply");
+        apply.put("excluded", 1);
+        apply.withArray("items").addObject().put("status", "EXCLUDED").put("reason", "BEVERAGE_MENU_EXCLUDED");
+        assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("READY");
+        apply.remove("excluded");
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).hasMessage("Apply totals disagree with item outcomes");
+        apply.put("excluded", -1);
+        assertThatThrownBy(() -> RefreshReceipt.outcome("one", receipt)).hasMessage("Invalid excluded count");
+    }
+
     @Test void ready_and_structural_holds_are_distinct_terminal_results() {
         var receipt = receipt();
         assertThat(RefreshReceipt.outcome("one", receipt)).isEqualTo("READY");

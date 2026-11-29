@@ -39,17 +39,19 @@ public final class RefreshReceipt {
             if (!apply.path(counter).isIntegralNumber() || apply.path(counter).asLong() < 0)
                 throw new IllegalStateException("Incomplete apply receipt");
         }
+        if (apply.has("excluded") && (!apply.path("excluded").isIntegralNumber() || apply.path("excluded").asLong() < 0))
+            throw new IllegalStateException("Invalid excluded count");
         if (apply.path("failed").asLong() != 0 || apply.path("unknown").asLong() != 0)
             throw new IllegalStateException("Unresolved serving writes");
         if (!apply.path("items").isArray()) throw new IllegalStateException("Missing item outcomes");
         Map<String, Long> statuses = new HashMap<>();
         for (JsonNode item : apply.path("items")) {
             String status = item.path("status").asString("");
-            if (!Set.of("APPLIED", "ALREADY_APPLIED", "HELD").contains(status))
+            if (!Set.of("APPLIED", "ALREADY_APPLIED", "HELD", "EXCLUDED").contains(status))
                 throw new IllegalStateException("Unresolved item outcome");
             statuses.merge(status, 1L, Long::sum);
         }
-        for (Map.Entry<String, String> entry : Map.of("applied", "APPLIED", "alreadyApplied", "ALREADY_APPLIED", "held", "HELD").entrySet()) {
+        for (Map.Entry<String, String> entry : Map.of("applied", "APPLIED", "alreadyApplied", "ALREADY_APPLIED", "held", "HELD", "excluded", "EXCLUDED").entrySet()) {
             if (apply.path(entry.getKey()).asLong() != statuses.getOrDefault(entry.getValue(), 0L))
                 throw new IllegalStateException("Apply totals disagree with item outcomes");
         }

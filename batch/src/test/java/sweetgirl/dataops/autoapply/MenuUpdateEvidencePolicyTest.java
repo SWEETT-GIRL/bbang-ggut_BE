@@ -249,6 +249,76 @@ class MenuUpdateEvidencePolicyTest {
 		}
 	}
 
+	@Test
+	void 실제_아덴_원본에서_베리는_두_ID_모두_음료이고_아메도넛은_명시적인_혼합세트다() throws Exception {
+		try (InputStream input = getClass().getResourceAsStream("/dataops/menu-update-source-evidence.json")) {
+			JsonNode fixture = mapper.readTree(input);
+			JsonNode unchanged = fixture.deepCopy();
+			for (Map.Entry<String, JsonNode> entry : fixture.path("menus").properties()) {
+				JsonNode menu = entry.getValue();
+				String field = menu.path("proposedField").asString();
+				AutomaticCandidate candidate = new AutomaticCandidate(7, "menu." + menu.path("menuId").asLong() + "." + field,
+					menu.path(field).toString(), menu.path("proposedValue").toString(), ProvenanceSource.BAEMIN);
+				java.util.Optional<MenuUpdateEvidencePolicy.ExclusionEvidence> result = policy.exclusion(candidate,
+					fixture.path("payload"), fixture.path("externalId").asString(), menu.path("name").asString());
+				if (entry.getKey().equals("berry")) {
+					assertThat(result).isPresent();
+					assertThat(result.get().reason()).isEqualTo("BEVERAGE_MENU_EXCLUDED");
+					assertThat(result.get().menus().stream().map(MenuUpdateEvidencePolicy.MenuEvidence::sourceMenuId).distinct()).hasSize(2);
+					assertThat(result.get().menus()).allMatch(e -> e.rule().equals("DESCRIPTION_DRINK_END"));
+				} else if (entry.getKey().equals("coffeeSet")) {
+					assertThat(result.orElseThrow().reason()).isEqualTo("MIXED_MENU_SET_EXCLUDED");
+					assertThat(result.get().menus()).allMatch(e -> e.description().equals("도넛 + 아메리카노"));
+				} else assertThat(result).isEmpty();
+			}
+			assertThat(fixture).isEqualTo(unchanged);
+		}
+	}
+
+	@Test
+	void 같은_이름_원본_중_하나라도_분류가_모호하면_충돌을_자동_제외하지_않는다() {
+		ObjectNode payload = payload("썸타는 베리", "SIGNATURE CREAM", "딸기 크림 라떼");
+		ObjectNode alternative = menu(payload).deepCopy().put("id", "old-id").put("menuId", "old-source")
+			.put("desc", "딸기 크림 디저트");
+		((ArrayNode)group(payload).path("menus")).add(alternative);
+		assertThat(policy.exclusion(price("3500"), payload, "123", "썸타는 베리")).isEmpty();
+		assertHold(payload, "썸타는 베리", null, "MENU_SOURCE_ID_CONFLICT");
+		alternative.put("desc", "딸기 슈페너");
+		assertThat(policy.exclusion(price("3500"), payload, "123", "썸타는 베리")).isPresent();
+		alternative.put("name", "마카롱").put("menuId", "vendor-menu-1");
+		assertThat(policy.exclusion(price("3500"), payload, "123", "썸타는 베리")).isEmpty();
+	}
+
+	@Test
+	void 원본_설명이_바뀌면_이전_제외_판정을_재사용하지_않는다() {
+		ObjectNode payload = payload("썸타는 베리", "추천", "딸기 슈페너");
+		assertThat(policy.exclusion(price("3500"), payload, "123", "썸타는 베리")).isPresent();
+		menu(payload).put("desc", "딸기 크림 디저트");
+		assertThat(policy.exclusion(price("3500"), payload, "123", "썸타는 베리")).isEmpty();
+	}
+
+	@Test
+	void 빵과_재료_설명과_추천_음료_및_그룹명만으로는_갱신을_제외하지_않는다() {
+		for (String name : List.of("버터바 말차", "커피 쿠키", "초코마카롱", "판나코타", "시그니처", "커피 크림", "코코아 파우더")) {
+			ObjectNode payload = payload(name, "COFFEE", "함께 어울리는 음료는 라떼");
+			assertThat(policy.exclusion(price("3500"), payload, "123", name)).as(name).isEmpty();
+		}
+		for (String description : List.of("쿠키 + 커피 크림", "도넛, 커피 파우더", "도넛 + 아메리카노 추천")) {
+			ObjectNode payload = payload("도넛", "베이커리&커피 세트메뉴", description);
+			assertThat(policy.exclusion(price("3500"), payload, "123", "도넛")).isEmpty();
+		}
+	}
+
+	@Test
+	void 제외도_현재_가게와_후보값과_원본_구조를_검증한다() {
+		ObjectNode payload = payload("아메리카노", "COFFEE", "커피");
+		assertThat(policy.exclusion(price("3500"), payload, "123", "아메리카노")).isPresent();
+		assertThatThrownBy(() -> policy.exclusion(price("3600"), payload, "123", "아메리카노")).hasMessage("CANDIDATE_CONFLICT");
+		assertThatThrownBy(() -> policy.exclusion(price("3500"), payload, "999", "아메리카노")).hasMessage("MENU_SOURCE_ID_CONFLICT");
+		menu(payload).putObject("desc");
+		assertThatThrownBy(() -> policy.exclusion(price("3500"), payload, "123", "아메리카노")).hasMessage("STRUCTURE_CHANGED");
+	}
+
 	private void assertHold(ObjectNode payload, String name, String registered, String reason) {
 		assertThatThrownBy(() -> policy.verify(price("3500"), payload, "123", name, registered))
 			.isInstanceOf(AutomaticApplyException.Hold.class).hasMessage(reason);

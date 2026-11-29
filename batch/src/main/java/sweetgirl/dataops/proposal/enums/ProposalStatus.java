@@ -17,6 +17,8 @@ public enum ProposalStatus {
 	 * PENDING 으로 되돌리지 않는다. 사람이 apply_log ↔ 운영 값을 대사할 때까지 같은 대상을 다시 쓰지 않는다.
 	 */
 	UNKNOWN,
+	/** 현재 관측과 정책에서 갱신 비대상으로 판정. 다음 관측에서는 다시 판정한다. */
+	EXCLUDED,
 	/** 거절 (사유 기록) */
 	REJECTED,
 	/** 같은 대상에 새 diff 도착 — 새 proposal 로 대체됨 */

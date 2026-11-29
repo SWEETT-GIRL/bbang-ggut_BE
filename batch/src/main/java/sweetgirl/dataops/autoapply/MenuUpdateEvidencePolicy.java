@@ -72,6 +72,76 @@ public class MenuUpdateEvidencePolicy {
 		verifyValue(candidate, selected);
 	}
 
+	public record ExclusionEvidence(String reason, List<MenuEvidence> menus) {}
+	public record MenuEvidence(String apolloId, String sourceMenuId, String name, String description,
+			String price, String group, boolean inRoot, String rule) {}
+
+	public Optional<ExclusionEvidence> exclusion(AutomaticCandidate candidate, JsonNode payload,
+			String externalId, String currentMenuName) {
+		if (candidate.source() != ProvenanceSource.BAEMIN
+			|| !candidate.target().matches("menu\\.\\d+\\.(price|description)")) return Optional.empty();
+		String key = ReconcileService.menuKey(currentMenuName);
+		JsonNode root = placeRoot(payload, externalId);
+		JsonNode baemin = resolve(payload, root.path("baemin"));
+		if (!"PlaceDetail_BaeminData".equals(text(baemin.path("__typename")).orElse("")))
+			hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
+		JsonNode menus = resolve(payload, baemin.path("menus"));
+		if (!menus.isArray()) hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
+		List<JsonNode> roots = new ArrayList<>();
+		List<JsonNode> all = new ArrayList<>();
+		List<String> groups = new ArrayList<>();
+		for (JsonNode reference : menus) {
+			JsonNode menu = resolve(payload, reference);
+			verifyMenuShape(menu);
+			all.add(menu); groups.add("");
+			if (key.equals(ReconcileService.menuKey(menu.path("name").asString()))) roots.add(menu);
+		}
+		if (roots.size() != 1) return Optional.empty();
+		int rootCount = all.size();
+		JsonNode groupList = resolve(payload, baemin.path("menuGroups"));
+		if (!groupList.isArray() && !groupList.isNull() && !groupList.isMissingNode())
+			hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
+		for (JsonNode reference : groupList) {
+			JsonNode group = resolve(payload, reference);
+			JsonNode members = resolve(payload, group.path("menus"));
+			if (!"PlaceDetail_BaeminMenuGroup".equals(text(group.path("__typename")).orElse(""))
+				|| !group.path("name").isString() || !members.isArray()) hold(AutomaticApplyException.Reason.STRUCTURE_CHANGED);
+			for (JsonNode member : members) {
+				JsonNode menu = resolve(payload, member);
+				verifyMenuShape(menu);
+				all.add(menu); groups.add(group.path("name").asString());
+			}
+		}
+		Set<String> ids = new HashSet<>(), sourceIds = new HashSet<>();
+		for (JsonNode menu : all) {
+			if (!key.equals(ReconcileService.menuKey(menu.path("name").asString()))) continue;
+			verifyMenuSource(menu);
+			String sourceId = text(menu.path("menuId")).orElse("");
+			if (sourceId.isBlank()) return Optional.empty();
+			ids.add(menu.path("id").asString()); sourceIds.add(sourceId);
+		}
+		List<MenuEvidence> evidence = new ArrayList<>();
+		Set<String> reasons = new HashSet<>();
+		for (int index = 0; index < all.size(); index++) {
+			JsonNode menu = all.get(index);
+			String name = menu.path("name").asString();
+			if (!key.equals(ReconcileService.menuKey(name))) {
+				if (ids.contains(menu.path("id").asString()) || sourceIds.contains(text(menu.path("menuId")).orElse(""))) return Optional.empty();
+				continue;
+			}
+			String description = text(menu.path("desc")).orElse("");
+			boolean mixed = composition.isMixed(name, description, Set.of());
+			Optional<String> rule = mixed ? Optional.of("EXPLICIT_BAKERY_DRINK_COMPOSITION") : menuFilter.clearBeverageReason(name, description);
+			if (rule.isEmpty()) return Optional.empty();
+			reasons.add(mixed ? "MIXED_MENU_SET_EXCLUDED" : "BEVERAGE_MENU_EXCLUDED");
+			evidence.add(new MenuEvidence(menu.path("id").asString(), menu.path("menuId").asString(),
+				name, description, text(menu.path("price")).orElse(""), groups.get(index), index < rootCount, rule.get()));
+		}
+		if (reasons.size() != 1) return Optional.empty();
+		verifyValue(candidate, roots.get(0));
+		return Optional.of(new ExclusionEvidence(reasons.iterator().next(), List.copyOf(evidence)));
+	}
+
 	private JsonNode placeRoot(JsonNode payload, String externalId) {
 		if (payload == null || !payload.isObject() || externalId == null || externalId.isBlank())
 			hold(AutomaticApplyException.Reason.MENU_SOURCE_ID_CONFLICT);

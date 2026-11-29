@@ -93,10 +93,11 @@ class RefreshWorkPostgresTest {
             work.complete(runId,work.next(runId).orElseThrow(),"HELD",
                 "{\"assessment\":\"READY\",\"changed\":true,\"automaticApply\":{\"held\":1}}");
             work.complete(runId,work.next(runId).orElseThrow(),"HELD","{\"assessment\":\"PARTIAL\",\"changed\":true}");
-            work.complete(runId,work.next(runId).orElseThrow(),"PARTIAL","{\"assessment\":\"PARTIAL\",\"changed\":true}");
+            work.complete(runId,work.next(runId).orElseThrow(),"PARTIAL","{\"assessment\":\"PARTIAL\",\"changed\":true,\"automaticApply\":{\"excluded\":2}}");
             work.complete(runId,work.next(runId).orElseThrow(),"READY","{\"assessment\":\"READY\",\"changed\":true}");
             assertThat(work.metrics(runId)).containsEntry("held",2L).containsEntry("partial",1L)
-                .containsEntry("changed",1L).containsEntry("attempted",4L).containsEntry("auto_apply_held",1L);
+                .containsEntry("changed",1L).containsEntry("attempted",4L).containsEntry("auto_apply_held",1L)
+                .containsEntry("auto_apply_excluded",2L);
             assertThat(work.finish(runId)).containsEntry("held",2L).containsEntry("partial",1L);
         }
     }
