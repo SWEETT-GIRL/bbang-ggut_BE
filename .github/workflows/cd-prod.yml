@@ -143,6 +143,9 @@ jobs:
 
           firebase.config.path=firebase/firebase-service-account.json
 
+          # 가짜 FCM 은 운영에서 켜지 않는다 — 켜면 푸시가 전부 나가지 않는다. 변수로 열지 않고 여기 고정한다.
+          fcm.fake.enabled=false
+
           oauth2.front-redirect-uri=bbanggut://permission-location
 
           # 월간 초안 자동 생성. 자동 승인을 켜지 않으면 발행·푸시는 어드민 검토 후 승인한다.

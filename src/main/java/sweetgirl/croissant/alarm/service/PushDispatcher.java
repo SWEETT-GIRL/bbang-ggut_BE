@@ -17,6 +17,7 @@ import sweetgirl.croissant.alarm.entity.FcmToken;
 import sweetgirl.croissant.alarm.entity.Notification;
 import sweetgirl.croissant.alarm.enums.NotificationType;
 import sweetgirl.croissant.alarm.exception.AlarmException;
+import sweetgirl.croissant.alarm.exception.FcmSendFailedException;
 import sweetgirl.croissant.alarm.repository.FcmTokenRepository;
 import sweetgirl.croissant.member.entity.Member;
 import sweetgirl.croissant.member.entity.NotificationSetting;
@@ -29,6 +30,9 @@ import sweetgirl.croissant.member.repository.NotificationSettingRepository;
  * <p>보내지 않기로 한 경우는 대장에 줄을 만들지 않는다. 우편함에 행이 있는데 대장에 PUSH 줄이
  * 없으면 그것이 곧 "푸시는 보내지 않았다"는 뜻이다 — 안 보낸 이유까지 남기려면 사유 코드를
  * 관리해야 하는데, 그것을 볼 화면이 아직 없다.
+ *
+ * <p>보내려 했는데 FCM 이 받아주지 않은 것은 다르다. 그것은 FCM 이 준 코드와 함께 실패로 적는다 —
+ * 토큰이 전부 죽어 있던 경우도 여기에 든다. 코드가 없으면 실패가 났을 때 원인을 가릴 수 없다.
  *
  * <p>방해금지 시간(startTime·endTime·daysOfWeek)은 보지 않는다. 지키려면 그 시간까지 미뤘다
  * 보내는 예약 발송이 필요한데 스케줄러가 없다. 지금 그것을 보면 알림이 밀리는 게 아니라
@@ -55,8 +59,17 @@ public class PushDispatcher {
 		dispatchWithResult(notification, member, now);
 	}
 
+	/**
+	 * 푸시를 내보낸 결과.
+	 * <ul>
+	 * <li>{@code SENT} — FCM 이 한 기기 이상 접수했다</li>
+	 * <li>{@code FAILED} — 못 보냈지만 잠시 뒤 다시 보내면 될 수 있다(FCM 일시 장애 · 시간 초과)</li>
+	 * <li>{@code REJECTED} — 못 보냈고 다시 보내도 같다(토큰이 전부 죽었거나 키 · 설정이 맞지 않는다)</li>
+	 * <li>{@code SKIPPED} — 보내지 않기로 했다(수신 거부 · 활성 토큰 없음). 대장에 줄을 만들지 않는다</li>
+	 * </ul>
+	 */
 	public enum Result {
-		SENT, FAILED, SKIPPED
+		SENT, FAILED, REJECTED, SKIPPED
 	}
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -95,29 +108,43 @@ public class PushDispatcher {
 
 		// FCM이 한 기기의 요청이라도 접수하면 성공이다. 실제 기기 표시 여부는 별도다.
 		boolean anySent = false;
-		String lastFailure = null;
+		// 실패 사유는 둘로 나눠 든다. 다시 보낼 만한 실패가 하나라도 있으면 그것이 이 발송의 사유다 —
+		// 죽은 토큰이 섞여 있어도 살아 있는 토큰으로는 다음에 갈 수 있다.
+		String retryableFailure = null;
+		String finalFailure = null;
 		long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2);
 		for (String token : tokens) {
 			if (System.nanoTime() >= deadline) {
-				lastFailure = "PUSH_TIME_BUDGET_EXCEEDED";
+				retryableFailure = "PUSH_TIME_BUDGET_EXCEEDED";
 				break;
 			}
 			try {
 				FcmService.SendResult result = fcmService.sendPushNotification(token, title, body, data,
 					representative.getType().pushTtl());
-				anySent |= result == FcmService.SendResult.SENT;
+				if (result.sent()) {
+					anySent = true;
+				} else {
+					finalFailure = result.failReason();
+				}
+			} catch (FcmSendFailedException e) {
+				if (e.isRetryable()) {
+					retryableFailure = e.getFailReason();
+				} else {
+					finalFailure = e.getFailReason();
+				}
 			} catch (AlarmException e) {
-				lastFailure = "FCM_SEND_FAILED";
+				retryableFailure = "FCM_SEND_FAILED";
 			}
 		}
 
-		if (!anySent && lastFailure == null) {
-			return Result.SKIPPED;
-		}
+		String failure = retryableFailure != null ? retryableFailure : finalFailure;
 		for (Notification notification : notifications) {
-			deliveryCommandService.recordDelivery(notification, member, anySent, lastFailure, now);
+			deliveryCommandService.recordDelivery(notification, member, anySent, failure, now);
 		}
-		return anySent ? Result.SENT : Result.FAILED;
+		if (anySent) {
+			return Result.SENT;
+		}
+		return retryableFailure != null ? Result.FAILED : Result.REJECTED;
 	}
 
 	/**

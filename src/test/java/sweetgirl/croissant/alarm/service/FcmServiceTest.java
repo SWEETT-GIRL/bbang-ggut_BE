@@ -13,15 +13,16 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.google.firebase.ErrorCode;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
@@ -31,8 +32,10 @@ import sweetgirl.croissant.alarm.code.AlarmErrorCode;
 import sweetgirl.croissant.alarm.dto.request.FcmTokenRequest;
 import sweetgirl.croissant.alarm.entity.FcmToken;
 import sweetgirl.croissant.alarm.enums.DeviceOs;
-import sweetgirl.croissant.alarm.exception.AlarmException;
+import sweetgirl.croissant.alarm.enums.FcmFailureType;
+import sweetgirl.croissant.alarm.exception.FcmSendFailedException;
 import sweetgirl.croissant.alarm.repository.FcmTokenRepository;
+import sweetgirl.croissant.external.firebase.FirebaseFcmSender;
 import sweetgirl.croissant.global.exception.CustomException;
 import sweetgirl.croissant.member.code.MemberErrorCode;
 import sweetgirl.croissant.member.entity.Member;
@@ -49,14 +52,17 @@ class FcmServiceTest {
 	MemberReader memberReader;
 
 	/**
-	 * 발송기를 목으로 끼운다. 예전에는 {@code FirebaseMessaging.getInstance()}를 static 목킹으로
-	 * 가로채야 했는데, 서비스가 주입받는 쪽으로 바뀌면서 그럴 필요가 없어졌다.
+	 * Firebase 를 목으로 끼우고, 그 위의 발송 포트는 실제 구현을 쓴다 — Firebase 예외가 포트 예외로 바뀌는 것까지 같이 본다.
 	 */
 	@Mock
 	FirebaseMessaging firebaseMessaging;
 
-	@InjectMocks
 	FcmService fcmService;
+
+	@BeforeEach
+	void setUpService() {
+		fcmService = new FcmService(fcmTokenRepository, memberReader, new FirebaseFcmSender(firebaseMessaging));
+	}
 
 	@Test
 	@DisplayName("saveOrUpdateFcmToken: 기존 행 유무를 따지지 않고 업서트 한 문장으로 넣거나 갱신한다")
@@ -287,7 +293,7 @@ class FcmServiceTest {
 		given(fcmTokenRepository.findAllByToken("some-token")).willReturn(List.of(fcmToken));
 
 		assertThat(fcmService.sendPushNotification("some-token", "제목", "내용", Map.of()))
-			.isEqualTo(FcmService.SendResult.INVALID_TOKEN);
+			.isEqualTo(FcmService.SendResult.invalidToken("FCM_UNREGISTERED"));
 
 		assertThat(fcmToken.isActive()).isFalse();
 	}
@@ -310,7 +316,7 @@ class FcmServiceTest {
 		given(fcmTokenRepository.findAllByToken("bad-token")).willReturn(List.of(fcmToken));
 
 		assertThat(fcmService.sendPushNotification("bad-token", "제목", "내용", Map.of()))
-			.isEqualTo(FcmService.SendResult.INVALID_TOKEN);
+			.isEqualTo(FcmService.SendResult.invalidToken("FCM_INVALID_ARGUMENT"));
 
 		assertThat(fcmToken.isActive()).isFalse();
 	}
@@ -334,7 +340,7 @@ class FcmServiceTest {
 
 		FcmService.SendResult result = fcmService.sendPushNotification("sandbox-token", "제목", "내용", Map.of());
 
-		assertThat(result).isEqualTo(FcmService.SendResult.INVALID_TOKEN);
+		assertThat(result).isEqualTo(FcmService.SendResult.invalidToken("FCM_THIRD_PARTY_AUTH_ERROR"));
 		assertThat(devBuildToken.isActive()).isFalse();
 		verify(fcmTokenRepository).saveAll(List.of(devBuildToken));
 	}
@@ -357,7 +363,10 @@ class FcmServiceTest {
 		given(fcmTokenRepository.existsByMemberAndIsActiveTrueAndTokenNot(member, "only-token")).willReturn(false);
 
 		assertThatThrownBy(() -> fcmService.sendPushNotification("only-token", "제목", "내용", Map.of()))
-			.isInstanceOf(AlarmException.class);
+			.isInstanceOfSatisfying(FcmSendFailedException.class, e -> {
+				assertThat(e.getFailReason()).isEqualTo("FCM_THIRD_PARTY_AUTH_ERROR");
+				assertThat(e.isRetryable()).isFalse();
+			});
 
 		assertThat(onlyToken.isActive()).isTrue();
 		verify(fcmTokenRepository, never()).saveAll(any());
@@ -372,22 +381,74 @@ class FcmServiceTest {
 		given(fcmTokenRepository.findAllByTokenAndIsActiveTrue("some-token")).willReturn(List.of());
 
 		assertThatThrownBy(() -> fcmService.sendPushNotification("some-token", "제목", "내용", Map.of()))
-			.isInstanceOf(AlarmException.class);
+			.isInstanceOf(FcmSendFailedException.class);
 
 		verify(fcmTokenRepository, never()).saveAll(any());
 	}
 
 	@Test
-	@DisplayName("sendPushNotification: 그 외 에러 시 토큰을 비활성화하지 않는다")
-	void sendPushNotification_doesNotDeactivate_whenOtherError() throws FirebaseMessagingException {
+	@DisplayName("sendPushNotification: FCM 일시 오류(INTERNAL)는 토큰을 그대로 두고, 다시 보낼 수 있는 실패로 코드를 들고 나온다")
+	void sendPushNotification_throwsRetryable_whenTransientError() throws FirebaseMessagingException {
 		FirebaseMessagingException exception = mock(FirebaseMessagingException.class);
 		given(exception.getMessagingErrorCode()).willReturn(MessagingErrorCode.INTERNAL);
 
 		given(firebaseMessaging.send(any())).willThrow(exception);
 
 		assertThatThrownBy(() -> fcmService.sendPushNotification("some-token", "제목", "내용", Map.of()))
-			.isInstanceOf(AlarmException.class);
+			.isInstanceOfSatisfying(FcmSendFailedException.class, e -> {
+				assertThat(e.getFailReason()).isEqualTo("FCM_INTERNAL");
+				assertThat(e.getFailureType()).isEqualTo(FcmFailureType.TRANSIENT);
+				assertThat(e.isRetryable()).isTrue();
+			});
 
 		verify(fcmTokenRepository, never()).findAllByToken(any());
+	}
+
+	@Test
+	@DisplayName("sendPushNotification: 다른 프로젝트의 토큰(SENDER_ID_MISMATCH)은 토큰을 버리지 않고, 다시 보내도 같은 실패로 나온다")
+	void sendPushNotification_throwsPermanent_whenSenderIdMismatch() throws FirebaseMessagingException {
+		FirebaseMessagingException exception = mock(FirebaseMessagingException.class);
+		given(exception.getMessagingErrorCode()).willReturn(MessagingErrorCode.SENDER_ID_MISMATCH);
+		given(firebaseMessaging.send(any())).willThrow(exception);
+
+		assertThatThrownBy(() -> fcmService.sendPushNotification("some-token", "제목", "내용", Map.of()))
+			.isInstanceOfSatisfying(FcmSendFailedException.class, e -> {
+				assertThat(e.getFailReason()).isEqualTo("FCM_SENDER_ID_MISMATCH");
+				assertThat(e.getFailureType()).isEqualTo(FcmFailureType.PERMANENT);
+				assertThat(e.isRetryable()).isFalse();
+			});
+
+		// 서버 키가 틀렸을 때 멀쩡한 토큰을 지우면 키를 고친 뒤에도 보낼 곳이 없다
+		verify(fcmTokenRepository, never()).findAllByToken(any());
+		verify(fcmTokenRepository, never()).saveAll(any());
+	}
+
+	@Test
+	@DisplayName("sendPushNotification: FCM 코드 없이 인증에서 막히면(UNAUTHENTICATED) 그 코드를 적고 다시 보내지 않는다")
+	void sendPushNotification_throwsPermanent_whenUnauthenticatedWithoutMessagingCode()
+			throws FirebaseMessagingException {
+		FirebaseMessagingException exception = mock(FirebaseMessagingException.class);
+		given(exception.getMessagingErrorCode()).willReturn(null);
+		given(exception.getErrorCode()).willReturn(ErrorCode.UNAUTHENTICATED);
+		given(firebaseMessaging.send(any())).willThrow(exception);
+
+		assertThatThrownBy(() -> fcmService.sendPushNotification("some-token", "제목", "내용", Map.of()))
+			.isInstanceOfSatisfying(FcmSendFailedException.class, e -> {
+				assertThat(e.getFailReason()).isEqualTo("FCM_UNAUTHENTICATED");
+				assertThat(e.isRetryable()).isFalse();
+			});
+	}
+
+	@Test
+	@DisplayName("sendPushNotification: 코드를 하나도 받지 못한 실패는 FCM_UNKNOWN 으로 적고 다시 보낸다")
+	void sendPushNotification_throwsRetryable_whenNoCodeAtAll() throws FirebaseMessagingException {
+		FirebaseMessagingException exception = mock(FirebaseMessagingException.class);
+		given(firebaseMessaging.send(any())).willThrow(exception);
+
+		assertThatThrownBy(() -> fcmService.sendPushNotification("some-token", "제목", "내용", Map.of()))
+			.isInstanceOfSatisfying(FcmSendFailedException.class, e -> {
+				assertThat(e.getFailReason()).isEqualTo("FCM_UNKNOWN");
+				assertThat(e.isRetryable()).isTrue();
+			});
 	}
 }
