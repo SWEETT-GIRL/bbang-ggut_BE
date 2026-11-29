@@ -1,6 +1,7 @@
 package sweetgirl.croissant.alarm.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -102,7 +103,7 @@ class PushDispatcherCommunityTest {
 		given(notificationSettingRepository.findByMemberId(2L)).willReturn(Optional.of(setting()));
 		FcmToken token = FcmToken.builder().member(member).deviceId("d").deviceOs(DeviceOs.IOS).token("tok").build();
 		given(fcmTokenRepository.findByMemberAndIsActive(member, true)).willReturn(List.of(token));
-		given(fcmService.sendPushNotification(eq("tok"), anyString(), anyString(), anyMap()))
+		given(fcmService.sendPushNotification(eq("tok"), anyString(), anyString(), anyMap(), any()))
 			.willReturn(FcmService.SendResult.SENT);
 		Notification first = notification(NotificationType.FOLLOWING_NEW_RECORD);
 		Notification second = notification(NotificationType.FOLLOWING_NEW_RECORD);
@@ -116,7 +117,7 @@ class PushDispatcherCommunityTest {
 
 		assertThat(result).isEqualTo(PushDispatcher.Result.SENT);
 		ArgumentCaptor<Map<String, String>> data = ArgumentCaptor.forClass(Map.class);
-		then(fcmService).should().sendPushNotification(eq("tok"), eq("접은 제목"), eq("접은 본문"), data.capture());
+		then(fcmService).should().sendPushNotification(eq("tok"), eq("접은 제목"), eq("접은 본문"), data.capture(), any());
 		assertThat(data.getValue()).containsEntry("link", "/profile/1").containsEntry("notificationId", "101");
 		then(deliveryRepository).should().recordPushResult(100L, 2L, "SENT", null, now);
 		then(deliveryRepository).should().recordPushResult(101L, 2L, "SENT", null, now);

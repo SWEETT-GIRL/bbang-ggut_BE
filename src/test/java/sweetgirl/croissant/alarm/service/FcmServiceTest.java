@@ -6,20 +6,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
+import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 
 import sweetgirl.croissant.alarm.code.AlarmErrorCode;
@@ -221,6 +226,36 @@ class FcmServiceTest {
 			.isInstanceOf(CustomException.class)
 			.satisfies(e -> assertThat(((CustomException)e).getErrorCode())
 				.isEqualTo(AlarmErrorCode.FCM_TOKEN_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("sendPushNotification: 넘긴 TTL 이 Android · iOS 에 같이 실리고, 안 넘기면 1시간이다")
+	void sendPushNotification_appliesTtlToBothPlatforms() throws FirebaseMessagingException {
+		given(firebaseMessaging.send(any())).willReturn("message-id");
+		long before = System.currentTimeMillis() / 1000;
+
+		fcmService.sendPushNotification("some-token", "제목", "내용", Map.of(), Duration.ofHours(24));
+		fcmService.sendPushNotification("some-token", "제목", "내용", Map.of());
+
+		ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
+		verify(firebaseMessaging, times(2)).send(sent.capture());
+		Message daily = sent.getAllValues().get(0);
+		Message hourly = sent.getAllValues().get(1);
+		assertThat(androidTtl(daily)).startsWith("86400");
+		assertThat(androidTtl(hourly)).startsWith("3600");
+		assertThat(apnsExpiration(daily) - before).isBetween(86_400L, 86_400L + 5);
+		assertThat(apnsExpiration(hourly) - before).isBetween(3_600L, 3_600L + 5);
+	}
+
+	private String androidTtl(Message message) {
+		return (String)ReflectionTestUtils.getField(ReflectionTestUtils.getField(message, "androidConfig"), "ttl");
+	}
+
+	@SuppressWarnings("unchecked")
+	private long apnsExpiration(Message message) {
+		Map<String, String> headers = (Map<String, String>)ReflectionTestUtils
+			.getField(ReflectionTestUtils.getField(message, "apnsConfig"), "headers");
+		return Long.parseLong(headers.get("apns-expiration"));
 	}
 
 	@Test
