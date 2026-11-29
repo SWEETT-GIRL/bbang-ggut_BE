@@ -3,7 +3,6 @@ package sweetgirl.dataops.autoapply;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +20,7 @@ import sweetgirl.dataops.global.response.ApiResponse;
 public class AutomaticApplyController {
 	private final AutomaticApplyCommandService service;
 	private final ObjectProvider<AutomaticApplyOutbox> kafka;
+	private final ObjectProvider<AutomaticApplyResultQueryService> results;
 	@Operation(summary = "수집 변경 자동 반영", description = "수집 식별자에 연결된 변경 후보를 검증하고 운영 반영 결과를 반환합니다.")
 	@PostMapping("/api/snapshots/{captureId}/auto-apply")
 	public ResponseEntity<?> apply(@PathVariable String captureId) {
@@ -31,10 +31,9 @@ public class AutomaticApplyController {
 
 	@GetMapping("/api/snapshots/{captureId}/auto-apply")
 	public ResponseEntity<?> result(@PathVariable String captureId) {
-		AutomaticApplyOutbox outbox = kafka.getIfAvailable();
-		if (outbox == null) return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-		return outbox.find(captureId).map(entry -> response(captureId, Optional.ofNullable(entry.result())))
-			.orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+		return Optional.ofNullable(results.getIfAvailable()).flatMap(query -> query.find(captureId))
+			.map(result -> response(captureId, result.completed()))
+			.orElseGet(() -> ResponseEntity.notFound().build());
 	}
 
 	private ResponseEntity<?> response(String captureId, Optional<AutomaticApplyResponseDto> result) {
