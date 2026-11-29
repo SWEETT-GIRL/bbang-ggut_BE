@@ -14,6 +14,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import sweetgirl.dataops.proposal.service.ProposalCommandService;
@@ -567,6 +569,56 @@ class ReconcileServiceTest {
 				List.of(baeminMenu("딸기라떼", "4500", "커피")), null));
 
 		then(proposalCommandService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void 기존_운영_포장상자는_신규_후보_필터_추가만으로_삭제_제안을_만들지_않는다() {
+		givenStore("빵집", null, List.of(new MenuCurrentValues(77L, "패키지 박스(선물박스)", 1000,
+			null, false, null, null)));
+		ParsedPlace parsed = parsedPlace("빵집", null,
+			List.of(naverMenu("패키지 박스(선물박스)", "1000")), List.of(), null);
+
+		reconcileService.reconcileAutomatic(1L, null, parsed, true, false);
+
+		then(proposalCommandService).should(never()).propose(any(), eq("menu.77.removed"), any(), any(),
+			any(), any(), any(), any(), any());
+		then(proposalCommandService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void 설명_근거_제외는_출처별_건수와_안전하게_직렬화한_대상명을_남긴다(CapturedOutput output) {
+		givenStore("빵집", null, List.of());
+		List<ParsedMenu> menus = new java.util.ArrayList<>();
+		menus.add(new ParsedMenu("미상\n위조 로그 " + "가".repeat(300), "4500", "진한 초코 라떼", List.of(), null));
+		for (int index = 1; index < 21; index++)
+			menus.add(new ParsedMenu("미상" + index, "4500", "진한 초코 라떼", List.of(), null));
+
+		reconcileTrusted(1L, 10L, parsedPlace("빵집", null, List.of(), menus, null));
+
+		String line = output.getOut().lines().filter(value -> value.contains("reason=DESCRIPTION_DRINK_END"))
+			.findFirst().orElseThrow();
+		assertThat(line).contains("storeId=1", "source=BAEMIN", "count=21", "snapshotId=10", "omittedNames=1", "\\n위조 로그");
+		String namesJson = line.substring(line.indexOf("menuNames=") + "menuNames=".length(), line.indexOf(" omittedNames="));
+		tools.jackson.databind.JsonNode names = new ObjectMapper().readTree(namesJson);
+		assertThat(names.size()).isEqualTo(20);
+		for (tools.jackson.databind.JsonNode name : names)
+			assertThat(name.asString().codePointCount(0, name.asString().length())).isLessThanOrEqualTo(120);
+		assertThat(output.getOut().lines()).noneMatch(value -> value.startsWith("위조 로그"));
+		then(proposalCommandService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void 설명_말미에_음료가_있어도_명확한_디저트는_신규_후보로_남긴다() {
+		givenStore("빵집", null, List.of());
+		List<ParsedMenu> menus = List.of("말차테린느", "바스크치즈", "크림브륄레", "판나코타").stream()
+			.map(name -> new ParsedMenu(name, "4500", "진한 초코 라떼", List.of(), null)).toList();
+
+		reconcileTrusted(1L, 10L, parsedPlace("빵집", null, List.of(), menus, null));
+
+		for (ParsedMenu menu : menus)
+			then(proposalCommandService).should().propose(eq(1L), eq("menu.add." + menu.name()), isNull(),
+				contains(menu.name()), eq(sweetgirl.dataops.reconcile.enums.ProvenanceSource.BAEMIN), eq(10L), any(), any(), any());
 	}
 
 	@Test

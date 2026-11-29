@@ -3,6 +3,7 @@ package sweetgirl.dataops.snapshot.service;
 import static sweetgirl.dataops.snapshot.dto.response.MenuSourceAvailability.State.*;
 import sweetgirl.dataops.snapshot.dto.response.MenuSourceAvailability;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,8 +25,9 @@ import tools.jackson.databind.node.MissingNode;
 @Component
 public class ResponseDiagnostics {
 	public static final String CONTRACT = "naver-response-v1";
-	public static final String VERSION = "menu-scope-v6-isolation";
+	public static final String VERSION = "menu-scope-v7-bounded-isolation";
 	private static final String QUARANTINED_MEMBER = "BAEMIN_GROUP_MEMBER_QUARANTINED";
+	private static final int MAX_QUARANTINED_MENU_IDS = 1;
 	private static final Set<String> NON_BLOCKING_ISSUES = Set.of("MENU_INCOMPLETE", "BAEMIN_INCOMPLETE", QUARANTINED_MEMBER);
 	private final ObjectMapper mapper;
 	private final NaverPlaceParser parser;
@@ -262,19 +264,20 @@ public class ResponseDiagnostics {
 					issues.add(new Issue("baemin.menus[].images[]", "BAEMIN_IMAGE_UNSUPPORTED", type(image), true));
 			}
 		}
-		inspectBaeminGroups(payload, baemin, ids, issues);
+		inspectBaeminGroups(payload, baemin, ids, names, issues);
 		if (!names.equals(parsed.baeminMenus().stream().map(m -> m.name()).toList()))
 			issues.add(new Issue("baemin.menus", "BAEMIN_OUTPUT_MISMATCH", "names", true));
 		return issues.subList(before, issues.size()).stream().allMatch(issue -> QUARANTINED_MEMBER.equals(issue.code()));
 	}
 
-	private void inspectBaeminGroups(JsonNode payload, JsonNode baemin, Set<String> ids, List<Issue> issues) {
+	private void inspectBaeminGroups(JsonNode payload, JsonNode baemin, Set<String> ids, List<String> names, List<Issue> issues) {
 		JsonNode groups = resolve(payload, baemin.path("menuGroups"), issues);
 		if (groups.isMissingNode() || groups.isNull()) return;
 		if (!groups.isArray()) {
 			issues.add(new Issue("baemin.menuGroups", "BAEMIN_GROUP_UNSUPPORTED", type(groups), true));
 			return;
 		}
+		Set<String> quarantinedIds = new HashSet<>();
 		for (JsonNode item : groups) {
 			JsonNode group = resolve(payload, item, issues);
 			JsonNode members = resolve(payload, group.path("menus"), issues);
@@ -292,9 +295,18 @@ public class ResponseDiagnostics {
 					continue;
 				}
 				if (ids.contains(id)) continue;
-				// 파서는 최상위 목록만 읽는다. 그룹에만 남은 항목은 원본·진단에 보존하고 반영하지 않는다.
-				String path = "baemin.menuGroups[" + group.path("id").asString("") + "].menus[" + id + "]";
-				issues.add(new Issue(path, QUARANTINED_MEMBER, "reference", false));
+				// 이름이 유일하게 대응되는 ID 불일치 한 건만 허용한다. 목록 누락으로 보이는 응답은 재수집한다.
+				if (Collections.frequency(names, menu.path("name").asString()) != 1) {
+					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+					continue;
+				}
+				if (!quarantinedIds.add(id)) continue;
+				if (quarantinedIds.size() > MAX_QUARANTINED_MENU_IDS) {
+					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+					continue;
+				}
+				// 항목 ID는 보존된 원본으로 추적한다. 장애 지문에는 가게별 값이 아닌 구조 경로만 넣는다.
+				issues.add(new Issue("baemin.menuGroups[].menus", QUARANTINED_MEMBER, "reference", false));
 			}
 		}
 	}

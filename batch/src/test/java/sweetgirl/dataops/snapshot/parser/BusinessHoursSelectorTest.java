@@ -60,6 +60,23 @@ class BusinessHoursSelectorTest {
 	}
 
 	@Test
+	void 카페가_유일해도_확인되지_않은_다른_영업시간이_있으면_선택하지_않는다() {
+		for (String siblingName : List.of("베이커리", "빵 판매시간", "식당", "임의이름", "뮤직홀 별관")) {
+			ObjectNode sibling = mapper.createObjectNode().put("name", siblingName);
+			sibling.putArray("businessHours").addObject().put("day", "매일")
+				.putObject("businessHours").put("start", "09:00").put("end", "18:00");
+			for (ArrayNode blocks : List.of(mapper.createArrayNode().add(cafe()).add(sibling),
+				mapper.createArrayNode().add(sibling).add(cafe()),
+				mapper.createArrayNode().add(cafe()).add(mapper.readTree("{\"name\":\"뮤직홀\"}")).add(sibling))) {
+				BusinessHoursSelector.Selection selection = BusinessHoursSelector.select(mapper.createObjectNode(), blocks);
+				assertThat(selection.status()).as(siblingName).isEqualTo(BusinessHoursSelector.Status.AMBIGUOUS);
+				assertThat(selection.selected()).as(siblingName).isFalse();
+				assertThat(selection.block().isMissingNode()).as(siblingName).isTrue();
+			}
+		}
+	}
+
+	@Test
 	void 유니코드_정규화와_바깥_공백만_정리하고_정확한_카페_이름을_비교한다() {
 		JsonNode blocks = mapper.readTree("""
 			[{"name":"　카페 ","businessHours":[]},{"name":"뮤직홀","businessHours":[]}]
@@ -73,10 +90,13 @@ class BusinessHoursSelectorTest {
 
 	@Test
 	void 단일_블록과_미제공은_기존_동작을_유지한다() {
-		JsonNode single = mapper.readTree("[{\"businessHours\":[],\"name\":null}]");
-		BusinessHoursSelector.Selection selection = BusinessHoursSelector.select(mapper.createObjectNode(), single);
-		assertThat(selection.status()).isEqualTo(BusinessHoursSelector.Status.SINGLE);
-		assertThat(selection.block()).isEqualTo(single.path(0));
+		for (String input : List.of("[{\"businessHours\":[],\"name\":null}]",
+			"[{\"businessHours\":[],\"name\":\"베이커리\"}]", "[{\"businessHours\":[],\"name\":\"식당\"}]")) {
+			JsonNode single = mapper.readTree(input);
+			BusinessHoursSelector.Selection selection = BusinessHoursSelector.select(mapper.createObjectNode(), single);
+			assertThat(selection.status()).as(input).isEqualTo(BusinessHoursSelector.Status.SINGLE);
+			assertThat(selection.block()).as(input).isEqualTo(single.path(0));
+		}
 		for (JsonNode unavailable : List.of(mapper.readTree("null"), mapper.readTree("[]"), MissingNode.getInstance())) {
 			assertThat(BusinessHoursSelector.select(mapper.createObjectNode(), unavailable).status())
 				.isEqualTo(BusinessHoursSelector.Status.ABSENT);

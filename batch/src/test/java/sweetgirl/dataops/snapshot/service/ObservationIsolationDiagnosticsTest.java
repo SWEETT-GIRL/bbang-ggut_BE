@@ -48,10 +48,57 @@ class ObservationIsolationDiagnosticsTest {
 		assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code)
 			.containsExactly("MENU_INCOMPLETE", "BAEMIN_GROUP_MEMBER_QUARANTINED");
 		assertThat(report.issues()).filteredOn(issue -> issue.code().equals("BAEMIN_GROUP_MEMBER_QUARANTINED"))
-			.extracting(ResponseDiagnostics.Issue::path).containsExactly("baemin.menuGroups[g1].menus[outside]");
+			.extracting(ResponseDiagnostics.Issue::path).containsExactly("baemin.menuGroups[].menus");
 		assertThat(parsed.baeminMenus()).extracting(menu -> menu.name()).containsExactly("소금빵");
 		assertThat(payload).isEqualTo(before);
-		assertThat(payload.path(OUTSIDE_MENU).path("name").asString()).isEqualTo("딸기 크림 라떼");
+		assertThat(payload.path(OUTSIDE_MENU).path("name").asString()).isEqualTo("소금빵");
+	}
+
+	@Test
+	void 목록에_이름이_없거나_여러_항목에_대응하면_누락으로_보류한다() {
+		ObjectNode missing = payload();
+		((ObjectNode)missing.path(OUTSIDE_MENU)).put("name", "새 메뉴");
+		ObjectNode ambiguous = payload();
+		((ArrayNode)baemin(ambiguous).path("menus")).add(mapper.readTree("""
+			{"__typename":"PlaceDetail_BaeminMenu","id":"same-name","name":"소금빵","price":"3000"}
+			"""));
+		for (ObjectNode input : List.of(missing, ambiguous)) {
+			ResponseDiagnostics.Report report = inspect(input);
+			assertBlocked(report);
+			assertThat(report.baeminVerified()).isFalse();
+			assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code).contains("BAEMIN_GROUP_OUT_OF_SCOPE");
+		}
+	}
+
+	@Test
+	void 여러_그룹의_같은_ID는_한_건이지만_두_개_이상_ID_불일치는_보류한다() {
+		ObjectNode repeated = payload();
+		((ArrayNode)baemin(repeated).path("menuGroups")).addObject().put("__ref", GROUP);
+		ResponseDiagnostics.Report repeatedReport = inspect(repeated);
+		assertThat(repeatedReport.held()).isFalse();
+		assertThat(repeatedReport.issues()).filteredOn(issue -> issue.code().equals("BAEMIN_GROUP_MEMBER_QUARANTINED"))
+			.hasSize(1);
+		for (int mismatchCount : List.of(2, 100)) {
+			ObjectNode truncated = payload();
+			ArrayNode members = (ArrayNode)truncated.path(GROUP).path("menus");
+			for (int index = 1; index < mismatchCount; index++) {
+				members.addObject().put("__typename", "PlaceDetail_BaeminMenu").put("id", "outside-" + index)
+					.put("name", "소금빵").put("price", "3000");
+			}
+			ResponseDiagnostics.Report report = inspect(truncated);
+			assertBlocked(report);
+			assertThat(report.baeminVerified()).isFalse();
+			assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code).contains("BAEMIN_GROUP_OUT_OF_SCOPE");
+		}
+	}
+
+	@Test
+	void 격리_ID와_그룹_ID가_달라도_진단_구조는_같다() {
+		ObjectNode original = payload();
+		ObjectNode differentIds = payload();
+		((ObjectNode)differentIds.path(GROUP)).put("id", "another-group");
+		((ObjectNode)differentIds.path(OUTSIDE_MENU)).put("id", "x".repeat(10000));
+		assertThat(inspect(differentIds).issues()).containsExactlyElementsOf(inspect(original).issues());
 	}
 
 	@Test
@@ -189,7 +236,7 @@ class ObservationIsolationDiagnosticsTest {
 			{"__typename":"PlaceDetail_BaeminMenu","id":"safe","name":"소금빵","price":"3000","images":[]}
 			"""));
 		payload.set(OUTSIDE_MENU, mapper.readTree("""
-			{"__typename":"PlaceDetail_BaeminMenu","id":"outside","name":"딸기 크림 라떼","price":"4500"}
+			{"__typename":"PlaceDetail_BaeminMenu","id":"outside","name":"소금빵","price":"3000"}
 			"""));
 		ObjectNode group = payload.putObject(GROUP).put("__typename", "PlaceDetail_BaeminMenuGroup")
 			.put("id", "g1").put("name", "메뉴");

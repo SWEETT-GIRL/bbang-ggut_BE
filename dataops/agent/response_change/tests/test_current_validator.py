@@ -16,6 +16,20 @@ from agent.response_change import validator as historical
 BATCH_ROOT = Path(__file__).resolve().parents[4] / 'batch'
 
 
+def referenced_internal_types(path):
+    # 전체 자바 의존성 분석 대신 완전한 타입 이름과 같은 패키지의 실제 소스 타입 참조를 검사한다.
+    source = (BATCH_ROOT / path).read_text()
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
+                  '', source, flags=re.DOTALL)
+    dependencies = set(re.findall(r'\bsweetgirl\.dataops(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*', code))
+    package = re.search(r'\bpackage\s+([\w.]+)\s*;', code).group(1)
+    package_dir = BATCH_ROOT / 'src/main/java' / package.replace('.', '/')
+    identifiers = set(re.findall(r'\b[A-Z][A-Za-z0-9_]*\b', code))
+    dependencies.update(package + '.' + sibling.stem for sibling in package_dir.glob('*.java')
+                        if sibling.stem in identifiers)
+    return dependencies
+
+
 def fixture(case_id="normal", typename="PlaceMenuItem", role="NORMAL_REGRESSION"):
     menu = {"id": "a", "__typename": typename, "name": "빵", "price": {"displayText": "5,300원"}, "images": []}
     return {"id": case_id, "role": role, "external_id": "123",
@@ -30,15 +44,23 @@ def fixture(case_id="normal", typename="PlaceMenuItem", role="NORMAL_REGRESSION"
 
 
 class CurrentValidatorContracts(unittest.TestCase):
-    def test_frozen_sources_include_internal_dependencies_of_parser_and_regressions(self):
+    def test_frozen_sources_cover_qualified_and_same_package_type_references(self):
         available = {path.removeprefix('src/main/java/').removesuffix('.java').replace('/', '.')
                      for path in provenance.SOURCE_PATHS}
         for path in provenance.SOURCE_PATHS + provenance.TEST_PATHS:
-            source = (BATCH_ROOT / path).read_text()
-            dependencies = re.findall(r'\bsweetgirl\.dataops(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*', source)
-            for dependency in dependencies:
+            for dependency in referenced_internal_types(path):
                 with self.subTest(source=path, dependency=dependency):
                     self.assertIn(dependency, available)
+
+    def test_parser_same_package_selector_reference_detects_omitted_frozen_source(self):
+        parser_source = (BATCH_ROOT / provenance.PARSER_PATH).read_text()
+        selector = 'sweetgirl.dataops.snapshot.parser.BusinessHoursSelector'
+        self.assertNotIn('import ' + selector, parser_source)
+        dependencies = referenced_internal_types(provenance.PARSER_PATH)
+        available = {path.removeprefix('src/main/java/').removesuffix('.java').replace('/', '.')
+                     for path in provenance.SOURCE_PATHS}
+        self.assertEqual(dependencies - available, set())
+        self.assertEqual(dependencies - (available - {selector}), {selector})
 
     def test_requires_independent_oracle_and_current_case_roles(self):
         row = fixture()

@@ -280,4 +280,23 @@ class NaverPlaceParserTest {
 		assertThat(parsed.businessStatusDescription()).isNull();
 		assertThat(naverPlaceParser.parseBusinessHoursRaw(payload)).isNull();
 	}
+
+	@Test
+	void 카페와_별도_베이커리_시간이_공존하면_카페_시간을_대표값으로_추정하지_않는다() {
+		JsonNode payload = objectMapper.readTree("""
+			{"ROOT_QUERY":{"placeDetail({\\"input\\":{\\"id\\":\\"1\\"}})":{
+			 "newBusinessHours":[
+			   {"name":"카페","businessHours":[{"day":"매일","businessHours":{"start":"10:00","end":"21:00"}}],
+			    "businessStatusDescription":{"status":"영업 중"}},
+			   {"name":"베이커리","businessHours":[{"day":"매일","businessHours":{"start":"09:00","end":"18:00"}}],
+			    "businessStatusDescription":{"status":"영업 종료"}}]}},
+			 "PlaceDetailBase:1":{"id":"1","name":"빵집"}}
+			""");
+
+		ParsedPlace parsed = naverPlaceParser.parse(payload);
+
+		assertThat(parsed.businessHoursRaw()).isNull();
+		assertThat(parsed.businessStatusDescription()).isNull();
+		assertThat(naverPlaceParser.parseBusinessHoursRaw(payload)).isNull();
+	}
 }

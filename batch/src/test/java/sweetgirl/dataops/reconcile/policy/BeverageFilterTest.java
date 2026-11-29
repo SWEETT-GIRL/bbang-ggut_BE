@@ -51,6 +51,16 @@ class BeverageFilterTest {
 	}
 
 	@Test
+	void 설명에만_음료명이_있어도_테린느와_기타_명확한_디저트는_보존한다() {
+		for (String name : new String[] {"말차테린느", "바스크치즈", "크림브륄레", "판나코타", "크림 브륄레", "바스크 치즈"}) {
+			assertThat(beverageFilter.isExcluded(name, null, "진한 초코 라떼")).as(name).isFalse();
+			assertThat(beverageFilter.newMenuExclusionReason(name, null, "진한 초코 라떼")).as(name).isEmpty();
+		}
+		assertThat(beverageFilter.newMenuExclusionReason("시그니처", null, "진한 초코 라떼"))
+			.contains(BeverageFilter.DESCRIPTION_DRINK_REASON);
+	}
+
+	@Test
 	void 제품명_뒤의_맛은_음료로_제외하지_않는다() {
 		for (String name : new String[] {"버터바 말차", "말차 버터바", "버터바 - 말차", "쿠키 말차",
 			"쿠키 얼그레이", "버터바 말차 (1개)", "버터바 말차맛"}) {
@@ -312,8 +322,9 @@ class BeverageFilterTest {
 	@Test
 	void 포장상자_단품은_베이커리_그룹이어도_제외한다() {
 		for (String name : new String[] {"패키지 박스(선물박스)", "패키지박스", "선물 박스", " 선물박스 ( 패키지 박스 ) "}) {
-			assertThat(beverageFilter.isExcluded(name, null)).as(name).isTrue();
-			assertThat(beverageFilter.isExcluded(name, "구운과자")).as(name).isTrue();
+			assertThat(beverageFilter.isExcluded(name, null, null)).as(name).isTrue();
+			assertThat(beverageFilter.isExcluded(name, "구운과자", null)).as(name).isTrue();
+			assertThat(beverageFilter.isExcluded(name, null)).as(name).isFalse();
 		}
 	}
 
@@ -323,6 +334,7 @@ class BeverageFilterTest {
 			"치아커 피크닉 박스"}) {
 			assertThat(beverageFilter.isExcluded(name, null)).as(name).isFalse();
 			assertThat(beverageFilter.isExcluded(name, "구운과자")).as(name).isFalse();
+			assertThat(beverageFilter.isExcluded(name, "구운과자", null)).as(name).isFalse();
 		}
 	}
 

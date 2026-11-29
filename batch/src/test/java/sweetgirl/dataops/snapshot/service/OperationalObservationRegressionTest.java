@@ -80,7 +80,7 @@ class OperationalObservationRegressionTest {
 
 	@Test
 	void 베토벤_원본에서_카페_시간만_자동_후보로_만들고_마감주문과_뮤직홀_시간은_쓰지_않는다() throws Exception {
-		JsonNode capture = capture(131463L);
+		JsonNode capture = capture(1002L);
 		SnapshotSubmitRequest request = request(capture);
 		ResponseDiagnostics.Report report = diagnostics.inspect(request);
 		assertThat(report.assessment()).isEqualTo("READY");
@@ -110,7 +110,7 @@ class OperationalObservationRegressionTest {
 
 	@Test
 	void 아덴_원본의_불일치_한_메뉴만_격리하고_정상_빵_후보는_자동_검증을_통과한다() throws Exception {
-		JsonNode capture = capture(104507L);
+		JsonNode capture = capture(1001L);
 		SnapshotSubmitRequest request = request(capture);
 		JsonNode original = request.payload().deepCopy();
 		JsonNode baemin = resolve(request.payload(), field(root(request.payload()), "baemin"));
@@ -118,7 +118,7 @@ class OperationalObservationRegressionTest {
 		assertThat(baemin.path("menuGroups").size()).isEqualTo(14);
 		List<String> rootIds = new ArrayList<>();
 		for (JsonNode menu : baemin.path("menus")) rootIds.add(resolve(request.payload(), menu).path("id").asString());
-		assertThat(rootIds).contains("1165475377").doesNotContain("1134462975");
+		assertThat(rootIds).contains("700000006").doesNotContain("700000068");
 		ResponseDiagnostics.Report report = diagnostics.inspect(request);
 		assertThat(report.assessment()).isEqualTo("PARTIAL");
 		assertThat(report.held()).isFalse();
@@ -129,7 +129,7 @@ class OperationalObservationRegressionTest {
 		assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code)
 			.containsExactlyInAnyOrder("MENU_INCOMPLETE", "BAEMIN_GROUP_MEMBER_QUARANTINED");
 		assertThat(report.issues().stream().filter(issue -> issue.code().equals("BAEMIN_GROUP_MEMBER_QUARANTINED")))
-			.singleElement().satisfies(issue -> assertThat(issue.path()).contains("1134462975"));
+			.singleElement().satisfies(issue -> assertThat(issue.path()).isEqualTo("baemin.menuGroups[].menus"));
 		ParsedPlace parsed = ResponseDiagnostics.parsePreservingInput(parser, request.payload());
 		assertThat(parsed.baeminMenus()).hasSize(67);
 		assertThat(parsed.baeminMenus().stream().filter(menu -> menu.name().equals("썸타는 베리(ONLY ICE)")))
@@ -169,7 +169,7 @@ class OperationalObservationRegressionTest {
 
 	@Test
 	void 메뉴_미제공_세_원본은_메뉴_후보_없이_기존_기준값과_정기_재수집을_유지한다() throws Exception {
-		for (Long storeId : List.of(472358L, 472359L, 472353L)) {
+		for (Long storeId : List.of(1003L, 1004L, 1005L)) {
 			SnapshotSubmitRequest request = request(capture(storeId));
 			ResponseDiagnostics.Report report = diagnostics.inspect(request);
 			assertThat(report.assessment()).isEqualTo("PARTIAL");

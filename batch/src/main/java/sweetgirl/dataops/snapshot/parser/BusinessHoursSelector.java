@@ -12,6 +12,7 @@ public final class BusinessHoursSelector {
 
 	private static final int MAX_REFERENCE_DEPTH = 8;
 	private static final String CAFE = "카페";
+	private static final String MUSIC_HALL = "뮤직홀";
 
 	private BusinessHoursSelector() {
 	}
@@ -38,9 +39,13 @@ public final class BusinessHoursSelector {
 			// 이름 없는 블록을 카페가 아니라고 추정하지 않는다.
 			JsonNode name = block.path("name");
 			if (!name.isString() || normalized(name.asString()).isBlank()) return missing(Status.AMBIGUOUS);
-			if (CAFE.equals(normalized(name.asString()))) {
+			String blockName = normalized(name.asString());
+			if (CAFE.equals(blockName)) {
 				selected = block;
 				cafeCount++;
+			} else if (!MUSIC_HALL.equals(blockName)) {
+				// 별도 빵 판매 시간일 수 있으므로 확인되지 않은 이름은 자동 제외하지 않는다.
+				return missing(Status.AMBIGUOUS);
 			}
 		}
 		return cafeCount == 1 ? new Selection(selected, Status.CAFE) : missing(Status.AMBIGUOUS);
