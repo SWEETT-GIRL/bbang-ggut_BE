@@ -31,6 +31,17 @@ def kafka_fixture(jar, output):
     return ['java', '-cp', classpath, str(HERE/'KafkaFixture.java')]
 
 
+def guard_broker():
+    broker = json.loads(baseline.command(['docker', 'inspect', BROKER]))[0]
+    if broker['Config']['Labels'].get('bbang.dataops.experiment') != 'dispatch-1087':
+        raise RuntimeError('Unexpected Kafka fixture label')
+    if broker['NetworkSettings']['Ports'].get('9092/tcp') != [{'HostIp': '127.0.0.1', 'HostPort': '29087'}]:
+        raise RuntimeError('Unexpected Kafka fixture port binding')
+    if not broker['State']['Running'] or broker['State']['Paused']:
+        raise RuntimeError('Kafka fixture must be running')
+    return broker['Config']['Image']
+
+
 def outbox():
     return baseline.query('dataops', '''SELECT capture_id,event_id::text,store_id,
         jsonb_array_length(approved_proposals) AS approved,published_at IS NOT NULL AS published,
@@ -157,14 +168,8 @@ def main():
     with (Path(tempfile.gettempdir())/'bbang-dataops-1081-25481.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         postgres = baseline.guard()
-        broker = json.loads(baseline.command(['docker', 'inspect', BROKER]))[0]
-        if broker['Config']['Labels'].get('bbang.dataops.experiment') != 'dispatch-1087':
-            raise RuntimeError('Unexpected Kafka fixture label')
-        if broker['NetworkSettings']['Ports'].get('9092/tcp') != [{'HostIp': '127.0.0.1', 'HostPort': '29087'}]:
-            raise RuntimeError('Unexpected Kafka fixture port binding')
-        if not broker['State']['Running'] or broker['State']['Paused']:
-            raise RuntimeError('Kafka fixture must be running')
-        baseline.save(output/'manifest.json', dict(postgres=postgres, kafka=broker['Config']['Image'],
+        kafka = guard_broker()
+        baseline.save(output/'manifest.json', dict(postgres=postgres, kafka=kafka,
             fixture_sha256=hashlib.sha256((baseline.HERE/'input.json').read_bytes()).hexdigest(),
             jar_sha256=hashlib.sha256(jar.read_bytes()).hexdigest(), chunk_size=5, collection_workers=2,
             partitions=1, replication_factor=1))
