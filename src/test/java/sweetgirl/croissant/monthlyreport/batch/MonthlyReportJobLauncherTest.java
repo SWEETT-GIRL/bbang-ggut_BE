@@ -22,6 +22,7 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobExecutionAlreadyRunningException;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
@@ -36,10 +37,12 @@ class MonthlyReportJobLauncherTest {
 	private final JobOperator jobOperator = mock(JobOperator.class);
 	private final JobRepository jobRepository = mock(JobRepository.class);
 	private final Job prepareJob = mock(Job.class);
+	private final Job publishJob = mock(Job.class);
 	private final MonthlyReportRunRepository runs = mock(MonthlyReportRunRepository.class);
 	private final MonthlyReportBatchProperties properties = new MonthlyReportBatchProperties();
+	private final MonthlyReportBatchInstance instance = new MonthlyReportBatchInstance("app-blue", "boot-2");
 	private final MonthlyReportJobLauncher launcher = new MonthlyReportJobLauncher(jobOperator, jobRepository,
-		prepareJob, runs, properties);
+		prepareJob, publishJob, runs, properties, instance);
 
 	private MonthlyReportRun preparingRun() {
 		properties.setPrepareEnabled(true);
@@ -63,6 +66,13 @@ class MonthlyReportJobLauncherTest {
 			.thenReturn(execution);
 	}
 
+	private void startedBy(JobExecution execution, String host, String boot) {
+		when(execution.getJobParameters()).thenReturn(new JobParametersBuilder()
+			.addString(MonthlyReportJobLauncher.OWNER_HOST, host, false)
+			.addString(MonthlyReportJobLauncher.OWNER_BOOT, boot, false)
+			.toJobParameters());
+	}
+
 	private JobExecution startReturns(long id) throws Exception {
 		JobExecution started = execution(id, BatchStatus.STARTED, LocalDateTime.now());
 		when(jobOperator.start(eq(prepareJob), any(JobParameters.class))).thenReturn(started);
@@ -75,7 +85,7 @@ class MonthlyReportJobLauncherTest {
 	void disabledLeavesRunToPollingWorker() {
 		MonthlyReportRun run = MonthlyReportRun.create("2026-11", "v1");
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isFalse();
+		assertThat(launcher.ensureJobRunning(run.getId())).isFalse();
 
 		verifyNoInteractions(jobOperator, jobRepository, runs);
 	}
@@ -86,7 +96,7 @@ class MonthlyReportJobLauncherTest {
 		MonthlyReportRun run = preparingRun();
 		run.reviewed();
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isFalse();
+		assertThat(launcher.ensureJobRunning(run.getId())).isFalse();
 
 		verifyNoInteractions(jobOperator);
 	}
@@ -99,7 +109,7 @@ class MonthlyReportJobLauncherTest {
 		run.retry(false); // 회차 1
 		startReturns(10L);
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isTrue();
+		assertThat(launcher.ensureJobRunning(run.getId())).isTrue();
 
 		ArgumentCaptor<JobParameters> parameters = ArgumentCaptor.forClass(JobParameters.class);
 		verify(jobOperator).start(eq(prepareJob), parameters.capture());
@@ -114,7 +124,7 @@ class MonthlyReportJobLauncherTest {
 		MonthlyReportRun run = preparingRun();
 		lastExecutionIs(execution(10L, BatchStatus.STARTED, LocalDateTime.now().minusSeconds(30)));
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isTrue();
+		assertThat(launcher.ensureJobRunning(run.getId())).isTrue();
 
 		verify(jobOperator, never()).start(any(Job.class), any(JobParameters.class));
 		verify(jobOperator, never()).recover(any());
@@ -130,7 +140,7 @@ class MonthlyReportJobLauncherTest {
 		when(execution.getStepExecutions()).thenReturn(List.of(step));
 		lastExecutionIs(execution);
 
-		launcher.ensurePrepareJobRunning(run.getId());
+		launcher.ensureJobRunning(run.getId());
 
 		verify(jobOperator, never()).recover(any());
 		verify(jobOperator, never()).start(any(Job.class), any(JobParameters.class));
@@ -144,7 +154,7 @@ class MonthlyReportJobLauncherTest {
 		lastExecutionIs(dead);
 		startReturns(11L);
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isTrue();
+		assertThat(launcher.ensureJobRunning(run.getId())).isTrue();
 
 		InOrder order = inOrder(jobOperator);
 		order.verify(jobOperator).recover(dead);
@@ -158,7 +168,7 @@ class MonthlyReportJobLauncherTest {
 		lastExecutionIs(execution(10L, BatchStatus.STOPPED, LocalDateTime.now().minusSeconds(3)));
 		startReturns(11L);
 
-		launcher.ensurePrepareJobRunning(run.getId());
+		launcher.ensureJobRunning(run.getId());
 
 		verify(jobOperator).start(eq(prepareJob), any(JobParameters.class));
 		verify(jobOperator, never()).recover(any());
@@ -170,7 +180,7 @@ class MonthlyReportJobLauncherTest {
 		MonthlyReportRun run = preparingRun();
 		lastExecutionIs(execution(10L, BatchStatus.COMPLETED, LocalDateTime.now().minusSeconds(3)));
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isTrue();
+		assertThat(launcher.ensureJobRunning(run.getId())).isTrue();
 
 		verify(jobOperator, never()).start(any(Job.class), any(JobParameters.class));
 	}
@@ -182,8 +192,72 @@ class MonthlyReportJobLauncherTest {
 		when(jobOperator.start(eq(prepareJob), any(JobParameters.class)))
 			.thenThrow(new JobExecutionAlreadyRunningException("already running"));
 
-		assertThat(launcher.ensurePrepareJobRunning(run.getId())).isTrue();
+		assertThat(launcher.ensureJobRunning(run.getId())).isTrue();
 		assertThat(launcher.hasRunningExecutions()).isFalse();
+	}
+
+	@Test
+	@DisplayName("이 서버의 예전 기동이 띄운 실행은 방금 갱신됐어도 기다리지 않고 정리한다")
+	void executionFromMyPreviousLifeIsRecoveredImmediately() throws Exception {
+		MonthlyReportRun run = preparingRun();
+		JobExecution mine = execution(10L, BatchStatus.STARTED, LocalDateTime.now().minusSeconds(2));
+		startedBy(mine, "app-blue", "boot-1"); // 같은 컨테이너, 이전 기동 → 돌리던 프로세스는 없다
+		lastExecutionIs(mine);
+		startReturns(11L);
+
+		launcher.ensureJobRunning(run.getId());
+
+		InOrder order = inOrder(jobOperator);
+		order.verify(jobOperator).recover(mine);
+		order.verify(jobOperator).start(eq(prepareJob), any(JobParameters.class));
+	}
+
+	@Test
+	@DisplayName("다른 서버가 띄운 실행은 살아 있을 수 있으므로, 최근에 갱신됐으면 건드리지 않는다")
+	void executionFromAnotherServerIsLeftAloneWhileFresh() throws Exception {
+		MonthlyReportRun run = preparingRun();
+		JobExecution theirs = execution(10L, BatchStatus.STARTED, LocalDateTime.now().minusSeconds(2));
+		startedBy(theirs, "app-green", "boot-9");
+		lastExecutionIs(theirs);
+
+		launcher.ensureJobRunning(run.getId());
+
+		verify(jobOperator, never()).recover(any());
+		verify(jobOperator, never()).start(any(Job.class), any(JobParameters.class));
+	}
+
+	@Test
+	@DisplayName("띄울 때 이 서버와 이번 기동을 식별에 쓰지 않는 파라미터로 적어 둔다")
+	void startRecordsOwnerAsNonIdentifyingParameters() throws Exception {
+		MonthlyReportRun run = preparingRun();
+		startReturns(10L);
+
+		launcher.ensureJobRunning(run.getId());
+
+		ArgumentCaptor<JobParameters> parameters = ArgumentCaptor.forClass(JobParameters.class);
+		verify(jobOperator).start(eq(prepareJob), parameters.capture());
+		assertThat(parameters.getValue().getString(MonthlyReportJobLauncher.OWNER_HOST)).isEqualTo("app-blue");
+		assertThat(parameters.getValue().getString(MonthlyReportJobLauncher.OWNER_BOOT)).isEqualTo("boot-2");
+		assertThat(parameters.getValue().getIdentifyingParameters()).extracting(parameter -> parameter.name())
+			.containsExactlyInAnyOrder(MonthlyReportPrepareJobConfig.RUN_ID, MonthlyReportPrepareJobConfig.ROUND);
+	}
+
+	@Test
+	@DisplayName("발행 중인 작업은 발행 Job 을 띄운다 — 발행 배치가 꺼져 있으면 기존 워커에 맡긴다")
+	void publishingRunStartsPublishJobOnlyWhenEnabled() throws Exception {
+		MonthlyReportRun run = preparingRun();
+		run.reviewed();
+		run.approve(null);
+		assertThat(launcher.ensureJobRunning(run.getId())).isFalse();
+
+		properties.setPublishEnabled(true);
+		JobExecution started = execution(20L, BatchStatus.STARTED, LocalDateTime.now());
+		when(jobOperator.start(eq(publishJob), any(JobParameters.class))).thenReturn(started);
+
+		assertThat(launcher.ensureJobRunning(run.getId())).isTrue();
+
+		verify(jobOperator).start(eq(publishJob), any(JobParameters.class));
+		verify(jobOperator, never()).start(eq(prepareJob), any(JobParameters.class));
 	}
 
 	@Test
@@ -191,7 +265,7 @@ class MonthlyReportJobLauncherTest {
 	void shutdownStopsOnlyExecutionsStartedHere() throws Exception {
 		MonthlyReportRun run = preparingRun();
 		JobExecution mine = startReturns(11L);
-		launcher.ensurePrepareJobRunning(run.getId());
+		launcher.ensureJobRunning(run.getId());
 		MonthlyReportBatchShutdown shutdown = new MonthlyReportBatchShutdown(launcher);
 		shutdown.start();
 		// 멈춤 신호를 받으면 묶음을 마치고 끝난다
