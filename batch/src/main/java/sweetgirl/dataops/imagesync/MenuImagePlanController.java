@@ -12,10 +12,10 @@ import sweetgirl.dataops.global.response.ApiResponse;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name="DATAOPS_IMAGE_SYNC_ENABLED", havingValue="true")
 public class MenuImagePlanController {
-    private final MenuImagePlanService service;
+    private final ImagePlanCommandService service;
 
     @PostMapping("/api/snapshots/{captureId}/image-plan")
-    public ApiResponse<MenuImagePlanService.Plan> plan(@PathVariable String captureId) {
-        return ApiResponse.ok(service.plan(captureId));
+    public ApiResponse<ImagePlanResponse> plan(@PathVariable String captureId) {
+        return ApiResponse.ok(ImagePlanResponse.from(service.plan(captureId)));
     }
 }

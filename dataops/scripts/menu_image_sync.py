@@ -1,4 +1,4 @@
-"""메뉴 이미지 요청을 재전송하고 실제 처리·정리 완료를 확인한다."""
+"""메뉴·가게 이미지 요청을 재전송하고 실제 처리·정리 완료를 확인한다."""
 import os
 import time
 from urllib.parse import urlparse
@@ -34,7 +34,8 @@ def _body(response, allowed):
 
 
 def _verify(receipt, request):
-    if (receipt.get('requestId') != request['requestId'] or receipt.get('menuId') != request['menuId']
+    identity = 'menuId' if 'menuId' in request else 'storeId'
+    if (receipt.get('requestId') != request['requestId'] or receipt.get(identity) != request[identity]
             or receipt.get('status') not in ('QUEUED', 'WAITING', 'RETRY', 'CLEANUP', 'COMPLETED', 'HELD', 'SUPERSEDED')
             or any(type(receipt.get(key)) is not int or receipt[key] < 0 for key in ('prepared', 'ready', 'cleanupPending'))):
         raise ValueError('Image receipt does not match the request')
@@ -54,25 +55,34 @@ def synchronize(server, capture_id, timeout_seconds=120, poll_seconds=2):
     if (plan.get('captureId') != capture_id or not isinstance(plan.get('requests'), list)
             or not isinstance(plan.get('holds'), list)):
         raise ValueError('Image plan does not match the observation')
+    if plan.get('reason') == 'STALE_OBSERVATION':
+        raise RuntimeError('Stale image observation has no saved plan; recollection is required')
+    if not isinstance(plan.get('storeRequests', []), list) or not isinstance(plan.get('storeHolds', []), list):
+        raise ValueError('Invalid store image plan')
     results = {}
     pending = {}
-    for request in plan['requests']:
+    operations = [(request, endpoint, 'menu') for request in plan['requests']]
+    operations += [(request, endpoint.replace('/menu-images', '/store-images'), 'store')
+                   for request in plan.get('storeRequests', [])]
+    for request, target_endpoint, target in operations:
         request_id = request['requestId']
         if request_id in pending:
             raise ValueError('Duplicate request identity in image plan')
-        receipt = _verify(_body(requests.post(endpoint, headers=headers, json=request, timeout=30,
+        receipt = _verify(_body(requests.post(target_endpoint, headers=headers, json=request, timeout=30,
                                               allow_redirects=False), (200, 202)), request)
+        receipt['targetType'] = target.upper()
         results[request_id] = receipt
-        pending[request_id] = request
+        pending[request_id] = (request, target_endpoint, target)
     deadline = time.monotonic() + timeout_seconds
     while pending:
-        for request_id, request in list(pending.items()):
+        for request_id, (request, target_endpoint, target) in list(pending.items()):
             receipt = results[request_id]
             if receipt['status'] in ('COMPLETED', 'HELD', 'SUPERSEDED') and receipt['cleanupPending'] == 0:
                 del pending[request_id]
                 continue
-            results[request_id] = _verify(_body(requests.get(f'{endpoint}/{request_id}', headers=headers,
+            results[request_id] = _verify(_body(requests.get(f'{target_endpoint}/{request_id}', headers=headers,
                                                             timeout=15, allow_redirects=False), (200,)), request)
+            results[request_id]['targetType'] = target.upper()
             refreshed = results[request_id]
             if refreshed['status'] in ('COMPLETED', 'HELD', 'SUPERSEDED') and refreshed['cleanupPending'] == 0:
                 del pending[request_id]
@@ -81,9 +91,18 @@ def synchronize(server, capture_id, timeout_seconds=120, poll_seconds=2):
                 raise RuntimeError('Images are still pending; restart resumes the same requests')
             time.sleep(poll_seconds)
     receipts = list(results.values())
-    return {'captureId': capture_id, 'requested': len(receipts),
-            'completed': sum(receipt['status'] == 'COMPLETED' for receipt in receipts),
-            'held': sum(hold.get('reason') != 'IMAGE_NOT_PROVIDED' for hold in plan['holds'])
-                    + sum(receipt['status'] in ('HELD', 'SUPERSEDED') for receipt in receipts),
-            'notProvided': sum(hold.get('reason') == 'IMAGE_NOT_PROVIDED' for hold in plan['holds']),
-            'pending': 0, 'reason': plan.get('reason'), 'holds': plan['holds'], 'items': receipts}
+    all_holds = [dict(hold, targetType='MENU') for hold in plan['holds']]
+    all_holds += [dict(hold, targetType='STORE') for hold in plan.get('storeHolds', [])]
+    if plan.get('reason'):
+        all_holds.append({'targetType': 'MENU', 'reason': plan['reason']})
+    def counts(target_receipts, holds):
+        return {'requested': len(target_receipts),
+                'completed': sum(receipt['status'] == 'COMPLETED' for receipt in target_receipts),
+                'held': sum(hold.get('reason') != 'IMAGE_NOT_PROVIDED' for hold in holds)
+                        + sum(receipt['status'] in ('HELD', 'SUPERSEDED') for receipt in target_receipts),
+                'notProvided': sum(hold.get('reason') == 'IMAGE_NOT_PROVIDED' for hold in holds)}
+    by_target = {target.lower(): counts([r for r in receipts if r['targetType'] == target],
+                                       [h for h in all_holds if h['targetType'] == target])
+                 for target in ('MENU', 'STORE')}
+    return {'captureId': capture_id, **counts(receipts, all_holds), 'byTarget': by_target,
+            'pending': 0, 'reason': plan.get('reason'), 'holds': all_holds, 'items': receipts}
