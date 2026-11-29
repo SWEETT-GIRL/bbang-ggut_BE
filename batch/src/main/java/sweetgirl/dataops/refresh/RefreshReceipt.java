@@ -1,6 +1,7 @@
 package sweetgirl.dataops.refresh;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
@@ -9,13 +10,14 @@ import tools.jackson.databind.JsonNode;
 public final class RefreshReceipt {
     private static final Set<String> UNRESOLVED = Set.of("STALE_ATTEMPT", "STALE_EVIDENCE",
         "STALE_OBSERVATION", "OBSERVATION_EXPIRED", "POLICY_CHANGED", "CAPTURE_MISSING");
+    private static final Set<String> IMAGE_TERMINAL = Set.of("COMPLETED", "HELD", "SUPERSEDED");
+    private static final Set<String> IMAGE_IN_PROGRESS = Set.of("QUEUED", "WAITING", "RETRY", "CLEANUP");
 
     private RefreshReceipt() {}
 
     public static String outcome(String captureId, JsonNode receipt) {
         validate(captureId, receipt, false);
         JsonNode apply = receipt.path("automaticApply");
-        if (receipt.path("imageSync").path("held").asLong() > 0) return "HELD";
         if (apply.path("held").asLong() > 0 || !apply.path("observationHold").isNull()
                 && !apply.path("observationHold").isMissingNode()) return "HELD";
         return receipt.path("assessment").asString();
@@ -32,17 +34,7 @@ public final class RefreshReceipt {
     }
 
     private static void validate(String captureId, JsonNode receipt, boolean allowExpiry) {
-        if (receipt.has("imageSync")) {
-            JsonNode images = receipt.path("imageSync");
-            if (!captureId.equals(images.path("captureId").asString()) || !images.path("pending").isIntegralNumber()
-                    || images.path("pending").asLong() != 0 || !images.path("items").isArray())
-                throw new IllegalStateException("Unresolved image synchronization");
-            for (JsonNode image : images.path("items")) {
-                if (!Set.of("COMPLETED", "HELD", "SUPERSEDED").contains(image.path("status").asString())
-                        || image.path("cleanupPending").asLong(-1) != 0)
-                    throw new IllegalStateException("Unresolved image operation");
-            }
-        }
+        if (receipt.has("imageSync")) validateImageAdmission(captureId, receipt.path("imageSync"));
         JsonNode apply = receipt.path("automaticApply");
         if (!captureId.equals(receipt.path("captureId").asString())
                 || !captureId.equals(apply.path("captureId").asString()))
@@ -73,6 +65,28 @@ public final class RefreshReceipt {
         String assessment = receipt.path("assessment").asString("");
         if (!Set.of("READY", "PARTIAL", "HELD").contains(assessment))
             throw new IllegalStateException("Unrecognised assessment");
+    }
+
+    private static void validateImageAdmission(String captureId, JsonNode images) {
+        JsonNode items = images.path("items");
+        if (!captureId.equals(images.path("captureId").asString()) || !items.isArray()
+                || !images.path("requested").isIntegralNumber() || images.path("requested").asLong() != items.size()
+                || !images.path("pending").isIntegralNumber()) {
+            throw new IllegalStateException("Invalid image admission receipt");
+        }
+        Set<String> requestIds = new HashSet<>();
+        int pending = 0;
+        for (JsonNode image : items) {
+            String status = image.path("status").asString("");
+            String requestId = image.path("requestId").asString("");
+            JsonNode cleanup = image.path("cleanupPending");
+            if (requestId.isBlank() || !requestIds.add(requestId) || !cleanup.isIntegralNumber() || cleanup.asLong() < 0
+                    || (!IMAGE_TERMINAL.contains(status) && !IMAGE_IN_PROGRESS.contains(status))) {
+                throw new IllegalStateException("Image operation was not confirmed by the backend");
+            }
+            if (IMAGE_IN_PROGRESS.contains(status) || cleanup.asLong() > 0) pending++;
+        }
+        if (pending != images.path("pending").asLong()) throw new IllegalStateException("Image admission totals disagree");
     }
 
     private static void requireResolved(String reason, boolean allowExpiry) {
