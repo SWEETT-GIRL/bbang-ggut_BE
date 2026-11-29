@@ -18,6 +18,14 @@ import requests
 import sync_worker
 
 
+def confirms_application(receipt):
+    applied = receipt.get('automaticApply', {})
+    return (all(type(applied.get(key)) is int and applied[key] >= 0
+                for key in ('applied', 'alreadyApplied', 'failed', 'unknown'))
+            and applied['failed'] == 0 and applied['unknown'] == 0
+            and applied['applied'] + applied['alreadyApplied'] > 0)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', required=True)
@@ -74,7 +82,8 @@ def main():
             return record
 
         def acknowledge(self, record, receipt):
-            crash(record, 'after_apply', receipt)
+            if confirms_application(receipt):
+                crash(record, 'after_apply', receipt)
             return super().acknowledge(record, receipt)
 
     sync_worker.CaptureSpool = FaultSpool

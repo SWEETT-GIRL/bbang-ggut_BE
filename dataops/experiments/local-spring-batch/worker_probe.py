@@ -6,6 +6,8 @@ import signal
 import sys
 import threading
 import time
+from datetime import datetime, timezone, timedelta
+import importlib.util
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -13,6 +15,8 @@ sys.path.insert(0, str(ROOT / 'dataops/scripts'))
 import requests
 import refresh_item
 import sync_worker
+spec = importlib.util.spec_from_file_location('baseline_probe', ROOT/'dataops/experiments/local-baseline/worker.py')
+baseline_probe = importlib.util.module_from_spec(spec); spec.loader.exec_module(baseline_probe)
 
 source = os.environ['REFRESH_EXPERIMENT_SOURCE']
 server = sys.argv[sys.argv.index('--server')+1]
@@ -40,6 +44,9 @@ def observed_send(session, request, **kwargs):
         event.update(capture_id=body['observationId'], store_id=body['storeId'])
     with (directory/'http.jsonl').open('a') as output:
         output.write(json.dumps(event)+'\n'); output.flush(); os.fsync(output.fileno())
+    if url.path.endswith('/renew-expired') and result.ok and os.environ.get('REFRESH_EXPERIMENT_FAULT') == 'renew_commit':
+        body=json.loads(request.body)
+        crash({'capture_id':body['captureId'],'request':{'storeId':9000008}},'renew_commit',result.json()['data'])
     return result
 
 
@@ -63,10 +70,13 @@ def crash(record, boundary, receipt=None):
 
 class FaultSpool(original_spool):
     def retain(self, *args, **kwargs):
+        if os.environ.get('REFRESH_EXPERIMENT_EXPIRE_CAPTURE') == '1' and args[1]['storeId'] == 9000008:
+            args=list(args);args[1]={**args[1],'observedAt':(datetime.now(timezone.utc)-timedelta(hours=8)).isoformat()}
         record = super().retain(*args, **kwargs); crash(record,'after_spool'); return record
 
     def acknowledge(self, record, receipt):
-        crash(record,'after_apply',receipt); return super().acknowledge(record,receipt)
+        if baseline_probe.confirms_application(receipt): crash(record,'after_apply',receipt)
+        return super().acknowledge(record,receipt)
 
 
 refresh_item.CaptureSpool = FaultSpool

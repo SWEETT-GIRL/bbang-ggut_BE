@@ -29,11 +29,12 @@ def metadata():
         steps=baseline.query('dataops','SELECT job_execution_id,step_name,status,read_count,write_count,commit_count FROM batch_step_execution ORDER BY step_execution_id'))
 
 
-def phase(jar,directory,name,server,source,run_id,fault='none'):
+def phase(jar,directory,name,server,source,run_id,fault='none',extra_env=None):
     destination=directory/name; destination.mkdir()
     work=directory/'work'
     env=baseline.clean_env()
     env.update(REFRESH_EXPERIMENT_SOURCE=source, REFRESH_EXPERIMENT_PHASE=str(destination), REFRESH_EXPERIMENT_FAULT=fault)
+    env.update(extra_env or {})
     args=baseline.java_command(jar,'sweetgirl.dataops.refresh.RefreshBatchMain')+[
         '--run-id',str(run_id),'--limit','20','--server',server,'--work-dir',str(work),
         '--python',sys.executable,'--worker',str(HERE/'worker_probe.py')]
@@ -82,6 +83,13 @@ def v1_case(jar,output,scenario,repeat):
             rerun=phase(jar,directory,'no_due_rerun',server,source_url,run_id)
             baseline.verify_final(rerun)
             assert rerun['fetch_calls']==0 and rerun['snapshot_posts']==0
+            fresh_id=uuid.uuid4()
+            empty=phase(jar,directory,'new_run_no_due',server,source_url,fresh_id)
+            assert empty['returncode']==0 and empty['summary']['planned_count']==0 and empty['summary']['actual_count']==0
+            assert empty['fetch_calls']==0 and empty['snapshot_posts']==0 and empty['auto_apply_posts']==0
+            assert not [row for row in baseline.query('dataops',f"SELECT ordinal FROM refresh_run_item WHERE run_id='{fresh_id}'")]
+            baseline.verify_final(empty)
+            result['new_run_no_due']=empty
             result['no_due_rerun']=rerun; final=rerun
         else:
             assert first['returncode']==-9
