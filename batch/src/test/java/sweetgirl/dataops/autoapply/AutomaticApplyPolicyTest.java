@@ -80,6 +80,17 @@ class AutomaticApplyPolicyTest {
 	@Test void new_delivery_menu_is_allowed_without_replacing_an_existing_price() {
 		verify(proposal("menu.add.test", null, "{\"name\":\"소금빵\",\"price\":3500}", ProvenanceSource.BAEMIN), Map.of());
 	}
+	@Test void 명확한_디저트는_설명_음료명으로_보류하지_않고_신규_상자와_음료는_차단한다() {
+		for (String name : new String[] {"말차테린느", "바스크치즈", "크림브륄레", "판나코타"}) {
+			verify(proposal("menu.add.test", null, "{\"name\":\"" + name
+				+ "\",\"price\":4500,\"description\":\"진한 초코 라떼\"}", ProvenanceSource.BAEMIN), Map.of());
+		}
+		for (String name : new String[] {"패키지 박스(선물박스)", "썸타는 베리"}) {
+			ChangeProposal proposal = proposal("menu.add.test", null, "{\"name\":\"" + name
+				+ "\",\"price\":4500,\"description\":\"진한 초코 라떼\"}", ProvenanceSource.BAEMIN);
+			assertThatThrownBy(() -> verify(proposal, Map.of())).hasMessage("MENU_POLICY_REVIEW_REQUIRED");
+		}
+	}
 	@Test void poke_cake_is_addable_but_cannot_be_removed_by_the_meal_policy() {
 		verify(proposal("menu.add.cake", null, "{\"name\":\"Chocolate Poke Cake\",\"price\":5500}", ProvenanceSource.NAVER), Map.of());
 		assertThatThrownBy(() -> verify(proposal("menu.9.removed",

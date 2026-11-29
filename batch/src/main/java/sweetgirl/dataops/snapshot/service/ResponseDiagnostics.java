@@ -3,6 +3,7 @@ package sweetgirl.dataops.snapshot.service;
 import static sweetgirl.dataops.snapshot.dto.response.MenuSourceAvailability.State.*;
 import sweetgirl.dataops.snapshot.dto.response.MenuSourceAvailability;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import sweetgirl.dataops.snapshot.dto.request.SnapshotSubmitRequest;
 import sweetgirl.dataops.snapshot.parser.BusinessHoursParser;
+import sweetgirl.dataops.snapshot.parser.BusinessHoursSelector;
 import sweetgirl.dataops.snapshot.parser.MenuEvidenceParser;
 import sweetgirl.dataops.snapshot.parser.NaverPlaceParser;
 import sweetgirl.dataops.snapshot.parser.MenuStructureProfile;
@@ -19,11 +21,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.MissingNode;
 
-/** Only menu completeness uncertainty permits store/hours processing; all other issues hold the observation. */
+/** 검증된 출처의 처리 범위를 유지하면서 불완전한 메뉴와 격리된 참조를 기록한다. */
 @Component
 public class ResponseDiagnostics {
 	public static final String CONTRACT = "naver-response-v1";
-	public static final String VERSION = "menu-scope-v5-availability";
+	public static final String VERSION = "menu-scope-v8-validated-isolation";
+	private static final String QUARANTINED_MEMBER = "BAEMIN_GROUP_MEMBER_QUARANTINED";
+	private static final int MAX_QUARANTINED_MENU_IDS = 1;
+	private static final Set<String> NON_BLOCKING_ISSUES = Set.of("MENU_INCOMPLETE", "BAEMIN_INCOMPLETE", QUARANTINED_MEMBER);
 	private final ObjectMapper mapper;
 	private final NaverPlaceParser parser;
 	private final BusinessHoursParser hoursParser;
@@ -53,7 +58,8 @@ public class ResponseDiagnostics {
 	/** A JSON-only profile repair is a new runtime parser, even when the class bytes are unchanged. */
 	public String runtimeParserDigest() {
 		return ResponseDigests.sha256("response-parser-profile-v1\n" + ResponseDigests.classes(
-			NaverPlaceParser.class, BusinessHoursParser.class, MenuEvidenceParser.class, ParsedPlace.class,
+			NaverPlaceParser.class, BusinessHoursParser.class, BusinessHoursSelector.class,
+			BusinessHoursSelector.Selection.class, BusinessHoursSelector.Status.class, MenuEvidenceParser.class, ParsedPlace.class,
 			ResponseDiagnostics.class, MenuSourceAvailability.class, MenuSourceAvailability.State.class, MenuStructureProfile.class, MenuStructureProfile.Entity.class,
 			MenuStructureProfile.Container.class, MenuStructureProfile.PriceShape.class, MenuStructureProfile.ImageShape.class)
 			+ "\n" + structureProfile.digest());
@@ -63,7 +69,7 @@ public class ResponseDiagnostics {
 		public Report(String parserDigest, List<Issue> issues, boolean baeminVerified) { this(parserDigest, issues, baeminVerified, MenuSourceAvailability.unverified()); }
 		public Report(String parserDigest, List<Issue> issues) { this(parserDigest, issues, false); }
 		public boolean baeminAllowed() { return baeminVerified && !held(); }
-		public boolean held() { return issues.stream().anyMatch(i -> !Set.of("MENU_INCOMPLETE", "BAEMIN_INCOMPLETE").contains(i.code())); }
+		public boolean held() { return issues.stream().anyMatch(i -> !NON_BLOCKING_ISSUES.contains(i.code())); }
 		public boolean menuAllowed() { return !held() && issues.stream().noneMatch(i -> "MENU_INCOMPLETE".equals(i.code())); }
 		public String assessment() { return held() ? "HELD" : issues.isEmpty() ? "READY" : "PARTIAL"; }
 		public boolean targetVerified() {
@@ -173,12 +179,15 @@ public class ResponseDiagnostics {
 			}
 			if (field(key, "newBusinessHours")) {
 				hoursFields++;
-				JsonNode hours = resolve(payload, field.getValue(), issues);
-				if (!hours.isNull() && !hours.isArray()) issues.add(new Issue("newBusinessHours", "HOURS_CONTAINER_UNSUPPORTED", type(hours), true));
-				if (hours.isArray() && hours.size() > 1) issues.add(new Issue("newBusinessHours", "MULTIPLE_HOURS_BLOCKS", "array", false));
-				if (hours.isArray() && !hours.isEmpty()) {
-					JsonNode first = resolve(payload, hours.path(0), issues);
-					JsonNode raw = resolve(payload, first.path("businessHours"), issues);
+				BusinessHoursSelector.Selection selection = BusinessHoursSelector.select(payload, field.getValue());
+				switch (selection.status()) {
+					case AMBIGUOUS -> issues.add(new Issue("newBusinessHours", "MULTIPLE_HOURS_BLOCKS", "array", false));
+					case INVALID -> issues.add(new Issue("newBusinessHours", "HOURS_CONTAINER_UNSUPPORTED", "invalid-block", true));
+					case UNRESOLVED_REFERENCE -> issues.add(new Issue("newBusinessHours", "UNRESOLVED_REFERENCE", "reference", false));
+					default -> { }
+				}
+				if (selection.selected()) {
+					JsonNode raw = resolve(payload, selection.block().path("businessHours"), issues);
 					if (!raw.isNull() && !raw.isMissingNode() && !raw.isEmpty() && parsed.businessHoursRaw() == null) issues.add(new Issue("businessHours", "HOURS_OUTPUT_EMPTY", type(raw), true));
 				}
 			}
@@ -241,33 +250,22 @@ public class ResponseDiagnostics {
 			if (!menu.path("name").isString() || menu.path("name").asString().isBlank())
 				issues.add(new Issue("baemin.menus[].name", "BAEMIN_NAME_UNREADABLE", type(menu.path("name")), true));
 			names.add(menu.path("name").asString(""));
-			for (String field : List.of("price", "desc")) {
-				JsonNode value = menu.path(field);
-				if (!value.isNull() && !value.isMissingNode() && !value.isString()
-					&& !(field.equals("price") && value.isIntegralNumber()))
-					issues.add(new Issue("baemin.menus[]." + field, "BAEMIN_FIELD_TYPE_UNSUPPORTED", type(value), true));
-			}
-			JsonNode images = menu.path("images");
-			if (!images.isMissingNode() && !images.isNull() && !images.isArray())
-				issues.add(new Issue("baemin.menus[].images", "BAEMIN_IMAGE_UNSUPPORTED", type(images), true));
-			if (images.isArray()) for (JsonNode image : images) {
-				if (!image.isString() && !image.path("url").isString())
-					issues.add(new Issue("baemin.menus[].images[]", "BAEMIN_IMAGE_UNSUPPORTED", type(image), true));
-			}
+			inspectBaeminMenuFields(menu, "baemin.menus[]", issues);
 		}
-		inspectBaeminGroups(payload, baemin, ids, issues);
+		inspectBaeminGroups(payload, baemin, ids, names, issues);
 		if (!names.equals(parsed.baeminMenus().stream().map(m -> m.name()).toList()))
 			issues.add(new Issue("baemin.menus", "BAEMIN_OUTPUT_MISMATCH", "names", true));
-		return issues.size() == before;
+		return issues.subList(before, issues.size()).stream().allMatch(issue -> QUARANTINED_MEMBER.equals(issue.code()));
 	}
 
-	private void inspectBaeminGroups(JsonNode payload, JsonNode baemin, Set<String> ids, List<Issue> issues) {
+	private void inspectBaeminGroups(JsonNode payload, JsonNode baemin, Set<String> ids, List<String> names, List<Issue> issues) {
 		JsonNode groups = resolve(payload, baemin.path("menuGroups"), issues);
 		if (groups.isMissingNode() || groups.isNull()) return;
 		if (!groups.isArray()) {
 			issues.add(new Issue("baemin.menuGroups", "BAEMIN_GROUP_UNSUPPORTED", type(groups), true));
 			return;
 		}
+		Set<String> quarantinedIds = new HashSet<>();
 		for (JsonNode item : groups) {
 			JsonNode group = resolve(payload, item, issues);
 			JsonNode members = resolve(payload, group.path("menus"), issues);
@@ -276,8 +274,47 @@ public class ResponseDiagnostics {
 				issues.add(new Issue("baemin.menuGroups[]", "BAEMIN_GROUP_UNSUPPORTED", type(group), true));
 				continue;
 			}
-			for (JsonNode member : members) if (!ids.contains(resolve(payload, member, issues).path("id").asString("")))
-				issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+			for (JsonNode member : members) {
+				JsonNode menu = resolve(payload, member, issues);
+				String id = menu.path("id").asString("");
+				if (id.isBlank() || !"PlaceDetail_BaeminMenu".equals(menu.path("__typename").asString(""))
+					|| !menu.path("name").isString() || menu.path("name").asString().isBlank()) {
+					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+					continue;
+				}
+				if (ids.contains(id)) continue;
+				int before = issues.size();
+				inspectBaeminMenuFields(menu, "baemin.menuGroups[].menus[]", issues);
+				if (issues.size() != before) continue;
+				// 이름이 유일하게 대응되는 ID 불일치 한 건만 허용한다. 목록 누락으로 보이는 응답은 재수집한다.
+				if (Collections.frequency(names, menu.path("name").asString()) != 1) {
+					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+					continue;
+				}
+				if (!quarantinedIds.add(id)) continue;
+				if (quarantinedIds.size() > MAX_QUARANTINED_MENU_IDS) {
+					issues.add(new Issue("baemin.menuGroups[].menus", "BAEMIN_GROUP_OUT_OF_SCOPE", "reference", false));
+					continue;
+				}
+				// 항목 ID는 보존된 원본으로 추적한다. 장애 지문에는 가게별 값이 아닌 구조 경로만 넣는다.
+				issues.add(new Issue("baemin.menuGroups[].menus", QUARANTINED_MEMBER, "reference", false));
+			}
+		}
+	}
+
+	private void inspectBaeminMenuFields(JsonNode menu, String path, List<Issue> issues) {
+		for (String field : List.of("price", "desc")) {
+			JsonNode value = menu.path(field);
+			if (!value.isNull() && !value.isMissingNode() && !value.isString()
+				&& !(field.equals("price") && value.isIntegralNumber()))
+				issues.add(new Issue(path + "." + field, "BAEMIN_FIELD_TYPE_UNSUPPORTED", type(value), true));
+		}
+		JsonNode images = menu.path("images");
+		if (!images.isMissingNode() && !images.isNull() && !images.isArray())
+			issues.add(new Issue(path + ".images", "BAEMIN_IMAGE_UNSUPPORTED", type(images), true));
+		if (images.isArray()) for (JsonNode image : images) {
+			if (!image.isString() && !image.path("url").isString())
+				issues.add(new Issue(path + ".images[]", "BAEMIN_IMAGE_UNSUPPORTED", type(image), true));
 		}
 	}
 

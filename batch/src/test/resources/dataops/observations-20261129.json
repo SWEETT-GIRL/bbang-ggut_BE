@@ -1,0 +1,2195 @@
+[
+  {
+    "captureId": "00000000-0000-4000-8000-000000000001",
+    "storeId": 1001,
+    "externalId": "900000001",
+    "observedAt": "2026-11-29T09:40:29.757672+00:00",
+    "originalPayloadSha256": "71b7cc2daf80ba9130ef3591c6985a1352920664d51b6814011b121e41d3f3a1",
+    "projection": "Minimal regression projection; identity IDs, store names and image URLs anonymized; menu values, hours and retained reference relationships preserved; originalPayloadSha256 identifies the private source, not this projection.",
+    "payload": {
+      "ROOT_QUERY": {
+        "placeDetail({\"input\":{\"id\":\"900000001\"}})": {
+          "__typename": "PlaceDetail",
+          "baemin": {
+            "__typename": "PlaceDetail_BaeminData",
+            "menuGroups": [
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000001"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000002"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000003"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000004"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000005"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000006"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000007"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000008"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000009"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000010"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000011"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000012"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000013"},
+              {"__ref": "PlaceDetail_BaeminMenuGroup:800000014"}
+            ],
+            "menus": [
+              {"__ref": "PlaceDetail_BaeminMenu:700000001"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000002"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000003"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000004"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000005"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000006"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000007"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000008"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000009"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000010"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000011"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000012"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000013"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000014"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000015"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000016"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000017"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000018"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000019"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000020"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000021"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000022"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000023"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000024"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000025"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000026"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000027"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000028"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000029"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000030"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000031"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000032"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000033"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000034"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000035"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000036"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000037"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000038"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000039"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000040"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000041"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000042"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000043"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000044"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000045"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000046"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000047"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000048"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000049"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000050"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000051"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000052"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000053"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000054"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000055"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000056"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000057"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000058"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000059"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000060"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000061"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000062"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000063"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000064"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000065"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000066"},
+              {"__ref": "PlaceDetail_BaeminMenu:700000067"}
+            ]
+          },
+          "base": {"__ref": "PlaceDetailBase:900000001"},
+          "menuImages": null,
+          "newBusinessHours": [
+            {
+              "__typename": "NewBusinessHour",
+              "businessHours": [
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "18:00",
+                    "start": "09:00"
+                  },
+                  "day": "일",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "09:00"
+                  },
+                  "day": "월",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "09:00"
+                  },
+                  "day": "화",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "09:00"
+                  },
+                  "day": "수",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "09:00"
+                  },
+                  "day": "목",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "09:00"
+                  },
+                  "day": "금",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "09:00"
+                  },
+                  "day": "토",
+                  "description": null,
+                  "lastOrderTimes": null
+                }
+              ],
+              "businessStatusDescription": {
+                "__typename": "BusinessStatusDescription",
+                "description": "09:00에 영업 시작",
+                "status": "영업 종료"
+              },
+              "name": ""
+            }
+          ],
+          "placeMenus": null
+        }
+      },
+      "PlaceDetailBase:900000001": {
+        "__typename": "PlaceDetailBase",
+        "category": "카페,디저트",
+        "id": "900000001",
+        "name": "회귀 검증 가게 1"
+      },
+      "PlaceDetail_BaeminMenu:700000067": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "달달하고 든든한 진한 군고구마 라떼",
+        "id": "700000067",
+        "images": [
+          "https://example.invalid/menu-image-001.jpg"
+        ],
+        "name": "군고구마 라떼",
+        "price": "5000"
+      },
+      "PlaceDetail_BaeminMenu:700000066": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "고흥산 재배 단호박으로 달달하고 든든한 라떼",
+        "id": "700000066",
+        "images": [
+          "https://example.invalid/menu-image-002.jpg"
+        ],
+        "name": "고흥 단호박 라떼",
+        "price": "5000"
+      },
+      "PlaceDetail_BaeminMenu:700000065": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아덴 프리미엄 리얼 초코 라떼",
+        "id": "700000065",
+        "images": [
+          "https://example.invalid/menu-image-003.jpg"
+        ],
+        "name": "리얼 초코 라떼",
+        "price": "5000"
+      },
+      "PlaceDetail_BaeminMenu:700000064": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "유기농 녹차를 이용해 만든 진한 라떼",
+        "id": "700000064",
+        "images": [
+          "https://example.invalid/menu-image-004.jpg"
+        ],
+        "name": "유기농 제주 녹차 라떼",
+        "price": "5000"
+      },
+      "PlaceDetail_BaeminMenu:700000063": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "곡물이 듬뿍 들어간 고소한 미숫가루 라떼",
+        "id": "700000063",
+        "images": [
+          "https://example.invalid/menu-image-005.jpg"
+        ],
+        "name": "할머니 미숫가루(ONLY ICE)",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000062": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(레몬 / 자몽 / 청포도) 상큼한 스파클링 음료",
+        "id": "700000062",
+        "images": [
+          "https://example.invalid/menu-image-006.jpg"
+        ],
+        "name": "에이드(ONLY ICE)",
+        "price": "5000"
+      },
+      "PlaceDetail_BaeminMenu:700000061": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "딸기 알맹이가 씹히며 남녀노소 누구나 좋아하는 달달한 딸기 우유",
+        "id": "700000061",
+        "images": [
+          "https://example.invalid/menu-image-007.jpg"
+        ],
+        "name": "리얼 딸기 우유(ONLY ICE)",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000060": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "쿠키의 바삭함과 달달함을 느낄 수 있는 프라페",
+        "id": "700000060",
+        "images": [
+          "https://example.invalid/menu-image-008.jpg"
+        ],
+        "name": "쿠앤크 프라페(ONLY ICE)",
+        "price": "5500"
+      },
+      "PlaceDetail_BaeminMenu:700000059": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "품격이 느껴지는 아덴 시그니쳐 초코칩 프라페",
+        "id": "700000059",
+        "images": [
+          "https://example.invalid/menu-image-009.jpg"
+        ],
+        "name": "헤이즐넛 초코칩 프라페(ONLY ICE)",
+        "price": "5800"
+      },
+      "PlaceDetail_BaeminMenu:700000058": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(딸기 / 복숭아 / 블루베리 / 망고) 달콤한 과일과 그릭요거트의 순수함을 담은 요거트 스무디",
+        "id": "700000058",
+        "images": [
+          "https://example.invalid/menu-image-010.jpg"
+        ],
+        "name": "그릭요거트 스무디(ONLY ICE)",
+        "price": "5400"
+      },
+      "PlaceDetail_BaeminMenu:700000057": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(딸기 / 복숭아 / 블루베리 / 망고) 입안 가득 퍼지는 상큼한 과일 쉐이크",
+        "id": "700000057",
+        "images": [
+          "https://example.invalid/menu-image-011.jpg"
+        ],
+        "name": "과일 스무디(ONLY ICE)",
+        "price": "5400"
+      },
+      "PlaceDetail_BaeminMenu:700000056": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(플레인 / 녹차 / 초코) 우유의 신선함과 고소함이 풍부한 밀크 쉐이크",
+        "id": "700000056",
+        "images": [
+          "https://example.invalid/menu-image-012.jpg"
+        ],
+        "name": "밀크 쉐이크(ONLY ICE)",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000055": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "뜨거운 더위를 날려줄 시원한 빙수 1인 컵빙수",
+        "id": "700000055",
+        "images": [
+          "https://example.invalid/menu-image-013.jpg"
+        ],
+        "name": "인절미컵빙수(ONLY ICE)",
+        "price": "8500"
+      },
+      "PlaceDetail_BaeminMenu:700000054": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "도넛 + 아메리카노",
+        "id": "700000054",
+        "images": [
+          "https://example.invalid/menu-image-014.jpg"
+        ],
+        "name": "[추천] 아메도넛세트",
+        "price": "7000"
+      },
+      "PlaceDetail_BaeminMenu:700000053": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "",
+        "id": "700000053",
+        "images": [
+          ""
+        ],
+        "name": "패키지 박스(선물박스)",
+        "price": "1000"
+      },
+      "PlaceDetail_BaeminMenu:700000052": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "푸른 빛이 그대로 나도록 말린찻잎으로 산뜻한 맛",
+        "id": "700000052",
+        "images": [
+          "https://example.invalid/menu-image-015.jpg"
+        ],
+        "name": "아덴 제주녹차",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000051": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "상쾌한 청량감과 화한 민트향이 입안 가득",
+        "id": "700000051",
+        "images": [
+          "https://example.invalid/menu-image-016.jpg"
+        ],
+        "name": "아덴 페퍼민트",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000050": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "매력적이고 달콤한 사과향이 느껴지는 차",
+        "id": "700000050",
+        "images": [
+          "https://example.invalid/menu-image-017.jpg"
+        ],
+        "name": "아덴 캐모마일",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000049": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "달콤한 복숭아 아이스티에 에스프레소가 추가된 달콤 쌉싸름한 음료(2샷)",
+        "id": "700000049",
+        "images": [
+          "https://example.invalid/menu-image-018.jpg"
+        ],
+        "name": "아샷추(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000048": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(복숭아 / 레몬) 달콤한 과일맛 아이스티",
+        "id": "700000048",
+        "images": [
+          "https://example.invalid/menu-image-019.jpg"
+        ],
+        "name": "아이스티(Size Up)",
+        "price": "5500"
+      },
+      "PlaceDetail_BaeminMenu:700000047": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(복숭아 / 레몬) 달콤한 과일맛 아이스티",
+        "id": "700000047",
+        "images": [
+          "https://example.invalid/menu-image-020.jpg"
+        ],
+        "name": "아이스티",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000046": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "최고급 홍차를 추출하여 진한 본연의 맛을 낸 밀크티",
+        "id": "700000046",
+        "images": [
+          "https://example.invalid/menu-image-021.jpg"
+        ],
+        "name": "밀크티",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000045": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "(레몬티 / 자몽티 / 유자티) 비타민 C의 대명사 피로회복과 피부미용이 탁월한 과일티",
+        "id": "700000045",
+        "images": [
+          "https://example.invalid/menu-image-022.jpg"
+        ],
+        "name": "과일티(ONLY HOT)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000044": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "시나몬 스틱과 꿀, 신선한 사과, 레몬으로 만든 스페셜 차",
+        "id": "700000044",
+        "images": [
+          "https://example.invalid/menu-image-023.jpg"
+        ],
+        "name": "독감 예방차(ONLY HOT)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000043": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "달콤한 복숭아&머스켓 향과 사랑스런 장미&자스민 꽃을 담은 잎차. '골든 티 어워드' 홍차 부분 금상 수상 블렌딩 티(카페인 소량 있음)",
+        "id": "700000043",
+        "images": [
+          "https://example.invalid/menu-image-024.jpg"
+        ],
+        "name": "맘마미아",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000042": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "붉은 루비빛 수색이 매력적인 달콤한 히비스커스, 머스켓향, 복숭아향의 허브를 우린 잎차(카페인 없음)",
+        "id": "700000042",
+        "images": [
+          "https://example.invalid/menu-image-025.jpg"
+        ],
+        "name": "히비스커스",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000041": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "산뜻한 향과 깔끔한 여운이 특징인 오렌지필, 페퍼민트, 스피어민트, 블루콘 플라워민트를 블렌딩하여 우려낸 허브 잎차(카페인 없음)",
+        "id": "700000041",
+        "images": [
+          "https://example.invalid/menu-image-026.jpg"
+        ],
+        "name": "오렌지 블루 민트",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000040": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "Hallabong Tangerine Juice\n제주산 한라봉 감귤 착즙 주스",
+        "id": "700000040",
+        "images": [
+          "https://example.invalid/menu-image-027.jpg"
+        ],
+        "name": "제주 100% 한라봉 감귤 주스(ONLY ICE)",
+        "price": "4800"
+      },
+      "PlaceDetail_BaeminMenu:700000039": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "레몬,자몽, 라임이 들어간 상큼한 선셋 느낌의 에이드",
+        "id": "700000039",
+        "images": [
+          "https://example.invalid/menu-image-028.jpg"
+        ],
+        "name": "하와이안 선셋(ONLY ICE)",
+        "price": "5000"
+      },
+      "PlaceDetail_BaeminMenu:700000038": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "유기농 제주 녹차를 이용해 만든 크림이 올라간 진한 크림 녹차 라떼",
+        "id": "700000038",
+        "images": [
+          "https://example.invalid/menu-image-029.jpg"
+        ],
+        "name": "그린 슈패너(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000037": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "수제 버터크림이 올라간 진한 초코 라떼",
+        "id": "700000037",
+        "images": [
+          "https://example.invalid/menu-image-030.jpg"
+        ],
+        "name": "초코 퍼지(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000036": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "달달한 콜드브루 라떼 위에 달콤하고 부드러운 크림이 올라간 아인슈페너(배달 이동 시 초코 파우더 토핑 모양이 흐트러질 수 있습니다)",
+        "id": "700000036",
+        "images": [
+          "https://example.invalid/menu-image-031.jpg"
+        ],
+        "name": "첨성대 커피(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000035": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아덴 프리미엄 콜드브루에 우도땅콩의 고소함이 더해진 수제버터크림 커피 (배달 이동 시 초코 파우더 토핑 모양이 흐트러질 수 있습니다)",
+        "id": "700000035",
+        "images": [
+          "https://example.invalid/menu-image-032.jpg"
+        ],
+        "name": "경주 커피(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000034": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "달콤한 복숭아/사과맛 아이스티",
+        "id": "700000034",
+        "images": [
+          "https://example.invalid/menu-image-033.jpg"
+        ],
+        "name": "[1리터] 덴덴스티(only ice)(ONLY ICE)",
+        "price": "6500"
+      },
+      "PlaceDetail_BaeminMenu:700000033": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아덴 시그니처 원두와 우유가 섞인 고소한 카페라떼 (4샷)",
+        "id": "700000033",
+        "images": [
+          ""
+        ],
+        "name": "[1리터커피]덴덴라떼 (only ice) 대용량(ONLY ICE)",
+        "price": "8500"
+      },
+      "PlaceDetail_BaeminMenu:700000032": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아덴의 시그니처 다크 블렌드 원두로 다크초콜릿의 쌉싸름함과 카카오의 묵직하고 고소한 향미가 좋은 아메리카노(다크 로스팅) (4샷)",
+        "id": "700000032",
+        "images": [
+          "https://example.invalid/menu-image-034.jpg"
+        ],
+        "name": "[1리터커피] 메가급 덴덴리카노(only ice)(ONLY ICE)",
+        "price": "6500"
+      },
+      "PlaceDetail_BaeminMenu:700000031": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "",
+        "id": "700000031",
+        "images": [
+          "https://example.invalid/menu-image-035.jpg"
+        ],
+        "name": "블루베리마카롱",
+        "price": "3500"
+      },
+      "PlaceDetail_BaeminMenu:700000030": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "쫀득쫀득한 달콤한 마카롱",
+        "id": "700000030",
+        "images": [
+          "https://example.invalid/menu-image-036.jpg"
+        ],
+        "name": "초코마카롱(원형모양)",
+        "price": "3500"
+      },
+      "PlaceDetail_BaeminMenu:700000029": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "쫀득쫀득한 달콤한 마카롱",
+        "id": "700000029",
+        "images": [
+          "https://example.invalid/menu-image-037.jpg"
+        ],
+        "name": "순수우유마카롱",
+        "price": "3500"
+      },
+      "PlaceDetail_BaeminMenu:700000028": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "카페라떼 우유 오트밀로 변경",
+        "id": "700000028",
+        "images": [
+          "https://example.invalid/menu-image-038.jpg"
+        ],
+        "name": "오트라떼(카페라떼를 오트로 변경)",
+        "price": "5300"
+      },
+      "PlaceDetail_BaeminMenu:700000027": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "",
+        "id": "700000027",
+        "images": [
+          "https://example.invalid/menu-image-039.jpg"
+        ],
+        "name": "디카페인라떼",
+        "price": "5900"
+      },
+      "PlaceDetail_BaeminMenu:700000026": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "",
+        "id": "700000026",
+        "images": [
+          "https://example.invalid/menu-image-040.jpg"
+        ],
+        "name": "헤이즐넛아메리카노",
+        "price": "3900"
+      },
+      "PlaceDetail_BaeminMenu:700000025": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "향긋한 바닐라향아메리카노",
+        "id": "700000025",
+        "images": [
+          "https://example.invalid/menu-image-041.jpg"
+        ],
+        "name": "바닐라아메리카노",
+        "price": "3900"
+      },
+      "PlaceDetail_BaeminMenu:700000024": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "유기농 제주 녹차와 콜드브루의 달콤 쌉싸름한 조화(디카페인 변경 가능)",
+        "id": "700000024",
+        "images": [
+          "https://example.invalid/menu-image-042.jpg"
+        ],
+        "name": "유기농 제주 녹차 콜드 브루(ONLY ICE)",
+        "price": "6500"
+      },
+      "PlaceDetail_BaeminMenu:700000023": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "콜드브루의 풍미와 우유가 어우러져 부드러운 맛의 콜드브루 라떼(디카페인 변경 가능)",
+        "id": "700000023",
+        "images": [
+          "https://example.invalid/menu-image-043.jpg"
+        ],
+        "name": "콜드 브루 라떼(ONLY ICE)",
+        "price": "6000"
+      },
+      "PlaceDetail_BaeminMenu:700000022": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "12시간 정성스럽게 추출해낸 시원한 커피(디카페인 변경 가능)",
+        "id": "700000022",
+        "images": [
+          "https://example.invalid/menu-image-044.jpg"
+        ],
+        "name": "콜드 브루(ONLY ICE)",
+        "price": "4800"
+      },
+      "PlaceDetail_BaeminMenu:700000021": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "100% 에티오피아 원두를 블렌딩한 진한 커피라떼",
+        "id": "700000021",
+        "images": [
+          "https://example.invalid/menu-image-045.jpg"
+        ],
+        "name": "플랫 화이트(ONLY ICE)",
+        "price": "4000"
+      },
+      "PlaceDetail_BaeminMenu:700000020": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "향긋한 시나몬과 부드러운 우유 거품이 올라간 커피",
+        "id": "700000020",
+        "images": [
+          "https://example.invalid/menu-image-046.jpg"
+        ],
+        "name": "카푸치노(ONLY HOT)",
+        "price": "4300"
+      },
+      "PlaceDetail_BaeminMenu:700000019": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "토피넛이 들어간 고소한 커피",
+        "id": "700000019",
+        "images": [
+          "https://example.invalid/menu-image-047.jpg"
+        ],
+        "name": "토피넛 라떼",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000018": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "카페라떼에 헤이즐넛 향이 풍부한 커피",
+        "id": "700000018",
+        "images": [
+          "https://example.invalid/menu-image-048.jpg"
+        ],
+        "name": "헤이즐넛 라떼",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000017": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "부드럽고 달콤한 카라멜 시럽을 넣은 커피",
+        "id": "700000017",
+        "images": [
+          "https://example.invalid/menu-image-049.jpg"
+        ],
+        "name": "카라멜 라떼",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000016": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "진한 연유와 아덴 에스프레소의 조화로운 맛이 일품인 커피",
+        "id": "700000016",
+        "images": [
+          "https://example.invalid/menu-image-050.jpg"
+        ],
+        "name": "돌체 라떼",
+        "price": "5300"
+      },
+      "PlaceDetail_BaeminMenu:700000015": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "수제 초콜릿 베이스를 넣은 달콤쌉쌀한 커피",
+        "id": "700000015",
+        "images": [
+          "https://example.invalid/menu-image-051.jpg"
+        ],
+        "name": "카페 모카",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000014": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "디카페인 아메리카노",
+        "id": "700000014",
+        "images": [
+          "https://example.invalid/menu-image-052.jpg"
+        ],
+        "name": "디카페인 아메리카노(Special Americano)",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000013": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아덴 시그니처 원두와 우유가 섞인 고소한 카페라떼",
+        "id": "700000013",
+        "images": [
+          "https://example.invalid/menu-image-053.jpg"
+        ],
+        "name": "카페 라떼(Cafe Latte)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000012": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "쫄깃한 도넛에 상큼한 레몬 글라사쥬를 듬뿍 묻힌 도넛",
+        "id": "700000012",
+        "images": [
+          "https://example.invalid/menu-image-054.jpg"
+        ],
+        "name": "글레이즈드도넛",
+        "price": "3900"
+      },
+      "PlaceDetail_BaeminMenu:700000011": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "부드럽고 촉촉한 초코 스모어 쿠키",
+        "id": "700000011",
+        "images": [
+          "https://example.invalid/menu-image-055.jpg"
+        ],
+        "name": "[아덴]초코스모어쿠키(1)",
+        "price": "5900"
+      },
+      "PlaceDetail_BaeminMenu:700000010": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "꾸덕 쫀득한 진한 초코 브라우니",
+        "id": "700000010",
+        "images": [
+          "https://example.invalid/menu-image-056.jpg"
+        ],
+        "name": "[아덴] 브라우니(1개)",
+        "price": "2900"
+      },
+      "PlaceDetail_BaeminMenu:700000009": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "레몬 글레이즈를 이용한 새콤 달콤한 마들렌",
+        "id": "700000009",
+        "images": [
+          "https://example.invalid/menu-image-057.jpg"
+        ],
+        "name": "마들렌",
+        "price": "3000"
+      },
+      "PlaceDetail_BaeminMenu:700000008": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "수제 헤이즐넛 버터를 만들어 풍미가 깊은 구움과자",
+        "id": "700000008",
+        "images": [
+          "https://example.invalid/menu-image-058.jpg"
+        ],
+        "name": "휘낭시에",
+        "price": "3000"
+      },
+      "PlaceDetail_BaeminMenu:700000007": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "모카향이 은은하게 올라오고 속은 부드럽고 고소함이 가득한 모카번",
+        "id": "700000007",
+        "images": [
+          "https://example.invalid/menu-image-059.jpg"
+        ],
+        "name": "모카번",
+        "price": "5300"
+      },
+      "PlaceDetail_BaeminMenu:700000006": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "딸기 위에 시그니처 크림이 올라간 딸기슈페너",
+        "id": "700000006",
+        "images": [
+          "https://example.invalid/menu-image-060.jpg"
+        ],
+        "name": "썸타는 베리(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenu:700000005": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아메리카노5잔",
+        "id": "700000005",
+        "images": [
+          ""
+        ],
+        "name": "아메5잔(1)",
+        "price": "14000"
+      },
+      "PlaceDetail_BaeminMenu:700000004": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "초코가 덮여있는 초코도넛",
+        "id": "700000004",
+        "images": [
+          "https://example.invalid/menu-image-061.jpg"
+        ],
+        "name": "[추천] 초코도넛(1개)",
+        "price": "3900"
+      },
+      "PlaceDetail_BaeminMenu:700000003": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "초콜렛을 디핑한 1000겹이 넘는 바삭한 빨미까레",
+        "id": "700000003",
+        "images": [
+          "https://example.invalid/menu-image-062.jpg"
+        ],
+        "name": "빨미까레",
+        "price": "5900"
+      },
+      "PlaceDetail_BaeminMenu:700000002": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "마다가스카르산 바닐라빈으로 직접 만든 수제 바닐라 라떼",
+        "id": "700000002",
+        "images": [
+          "https://example.invalid/menu-image-063.jpg"
+        ],
+        "name": "수제 바닐라 라떼",
+        "price": "4900"
+      },
+      "PlaceDetail_BaeminMenu:700000001": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "아덴의 시그니처 다크 블렌드 원두로 다크초콜릿의 쌉싸름함과 카카오의 묵직하고 고소한 향미가 좋은 아메리카노(다크 로스팅)",
+        "id": "700000001",
+        "images": [
+          "https://example.invalid/menu-image-064.jpg"
+        ],
+        "name": "아메리카노(Americano)",
+        "price": "3000"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000014": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000014",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000056"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000057"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000058"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000059"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000060"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000061"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000062"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000063"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000064"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000065"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000066"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000067"}
+        ],
+        "name": "BEVERAGE"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000013": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000013",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000055"}
+        ],
+        "name": "빙수"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000012": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000012",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000054"}
+        ],
+        "name": "베이커리&커피 세트메뉴"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000011": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000011",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000053"}
+        ],
+        "name": "구운과자"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000010": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000010",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000041"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000042"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000043"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000044"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000045"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000046"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000047"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000048"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000049"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000050"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000051"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000052"}
+        ],
+        "name": "TEA"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000009": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000009",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000039"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000040"}
+        ],
+        "name": "SPECIAL DRINK"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000008": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000008",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000035"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000036"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000068"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000037"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000038"}
+        ],
+        "name": "SIGNATURE CREAM"
+      },
+      "PlaceDetail_BaeminMenu:700000068": {
+        "__typename": "PlaceDetail_BaeminMenu",
+        "desc": "딸기 위에 달콤하고 부드러운 크림이 올라간 라떼",
+        "id": "700000068",
+        "images": [
+          "https://example.invalid/menu-image-065.jpg"
+        ],
+        "name": "썸타는 베리(ONLY ICE)",
+        "price": "4500"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000007": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000007",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000032"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000033"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000034"}
+        ],
+        "name": "[1리터 메가]덴덴사이즈"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000006": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000006",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000029"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000030"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000031"}
+        ],
+        "name": "마카롱"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000005": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000005",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000013"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000001"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000014"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000002"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000015"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000016"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000017"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000018"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000019"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000020"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000021"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000022"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000023"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000024"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000025"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000026"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000027"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000028"}
+        ],
+        "name": "COFFEE"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000004": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000004",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000007"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000003"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000004"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000008"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000009"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000010"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000011"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000012"}
+        ],
+        "name": "베이커리 메뉴"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000003": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000003",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000006"}
+        ],
+        "name": "Have a Tasty Spring"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000002": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000002",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000005"}
+        ],
+        "name": "Summer Cool Drinks"
+      },
+      "PlaceDetail_BaeminMenuGroup:800000001": {
+        "__typename": "PlaceDetail_BaeminMenuGroup",
+        "id": "800000001",
+        "menus": [
+          {"__ref": "PlaceDetail_BaeminMenu:700000001"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000002"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000003"},
+          {"__ref": "PlaceDetail_BaeminMenu:700000004"}
+        ],
+        "name": "대표메뉴"
+      }
+    },
+    "receipt": {
+      "assessment": "HELD",
+      "reasons": [
+        "MENU_INCOMPLETE",
+        "BAEMIN_GROUP_OUT_OF_SCOPE"
+      ],
+      "menuSources": {
+        "baemin": "UNVERIFIED",
+        "naver": "UNVERIFIED",
+        "version": 1
+      }
+    }
+  },
+  {
+    "captureId": "00000000-0000-4000-8000-000000000002",
+    "storeId": 1002,
+    "externalId": "900000002",
+    "observedAt": "2026-11-29T09:40:31.794196+00:00",
+    "originalPayloadSha256": "83354dd6470de57999f8c7cd4164c82eb5be4bb12bd588c14f88402deaf2b878",
+    "projection": "Minimal regression projection; identity IDs, store names and image URLs anonymized; menu values, hours and retained reference relationships preserved; originalPayloadSha256 identifies the private source, not this projection.",
+    "payload": {
+      "ROOT_QUERY": {
+        "placeDetail({\"input\":{\"id\":\"900000002\"}})": {
+          "__typename": "PlaceDetail",
+          "baemin": null,
+          "base": {"__ref": "PlaceDetailBase:900000002"},
+          "menuImages": [
+            {
+              "__typename": "MenuImage",
+              "imageUrl": "https://example.invalid/menu-image-001.jpg"
+            }
+          ],
+          "newBusinessHours": [
+            {
+              "__typename": "NewBusinessHour",
+              "businessHours": [
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "10:00"
+                  },
+                  "day": "일",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "20:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "월",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "19:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "화",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "19:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "수",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "19:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "목",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "19:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "금",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "19:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "21:00",
+                    "start": "10:00"
+                  },
+                  "day": "토",
+                  "description": null,
+                  "lastOrderTimes": [
+                    {
+                      "__typename": "LastOrderTimes",
+                      "time": "20:30",
+                      "type": "영업시간"
+                    }
+                  ]
+                }
+              ],
+              "businessStatusDescription": {
+                "__typename": "BusinessStatusDescription",
+                "description": "20:30에 라스트오더",
+                "status": "영업 중"
+              },
+              "name": "카페"
+            },
+            {
+              "__typename": "NewBusinessHour",
+              "businessHours": [
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "일",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "월",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "화",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "수",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "목",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "금",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "11:00"
+                  },
+                  "day": "토",
+                  "description": null,
+                  "lastOrderTimes": null
+                }
+              ],
+              "businessStatusDescription": {
+                "__typename": "BusinessStatusDescription",
+                "description": "20:00에 영업 종료",
+                "status": "영업 중"
+              },
+              "name": "뮤직홀"
+            }
+          ],
+          "placeMenus": {
+            "__typename": "PlaceMenus",
+            "items": [
+              {"__ref": "PlaceMenuItem:naver-menu-001"},
+              {"__ref": "PlaceMenuItem:naver-menu-002"},
+              {"__ref": "PlaceMenuItem:naver-menu-003"},
+              {"__ref": "PlaceMenuItem:naver-menu-004"},
+              {"__ref": "PlaceMenuItem:naver-menu-005"},
+              {"__ref": "PlaceMenuItem:naver-menu-006"},
+              {"__ref": "PlaceMenuItem:naver-menu-007"},
+              {"__ref": "PlaceMenuItem:naver-menu-008"},
+              {"__ref": "PlaceMenuItem:naver-menu-009"},
+              {"__ref": "PlaceMenuItem:naver-menu-010"},
+              {"__ref": "PlaceMenuItem:naver-menu-011"},
+              {"__ref": "PlaceMenuItem:naver-menu-012"},
+              {"__ref": "PlaceMenuItem:naver-menu-013"},
+              {"__ref": "PlaceMenuItem:naver-menu-014"},
+              {"__ref": "PlaceMenuItem:naver-menu-015"},
+              {"__ref": "PlaceMenuItem:naver-menu-016"},
+              {"__ref": "PlaceMenuItem:naver-menu-017"},
+              {"__ref": "PlaceMenuItem:naver-menu-018"},
+              {"__ref": "PlaceMenuItem:naver-menu-019"},
+              {"__ref": "PlaceMenuItem:naver-menu-020"},
+              {"__ref": "PlaceMenuItem:naver-menu-021"},
+              {"__ref": "PlaceMenuItem:naver-menu-022"},
+              {"__ref": "PlaceMenuItem:naver-menu-023"},
+              {"__ref": "PlaceMenuItem:naver-menu-024"},
+              {"__ref": "PlaceMenuItem:naver-menu-025"},
+              {"__ref": "PlaceMenuItem:naver-menu-026"},
+              {"__ref": "PlaceMenuItem:naver-menu-027"},
+              {"__ref": "PlaceMenuItem:naver-menu-028"},
+              {"__ref": "PlaceMenuItem:naver-menu-029"},
+              {"__ref": "PlaceMenuItem:naver-menu-030"},
+              {"__ref": "PlaceMenuItem:naver-menu-031"},
+              {"__ref": "PlaceMenuItem:naver-menu-032"},
+              {"__ref": "PlaceMenuItem:naver-menu-033"},
+              {"__ref": "PlaceMenuItem:naver-menu-034"},
+              {"__ref": "PlaceMenuItem:naver-menu-035"}
+            ],
+            "menuCount": 35
+          }
+        }
+      },
+      "PlaceMenuItem:naver-menu-035": {
+        "__typename": "PlaceMenuItem",
+        "description": "신선한 바질과 토마토, 모짜렐라가 어우러진 상큼한 카프레제",
+        "id": "naver-menu-035",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-002.jpg"
+          }
+        ],
+        "name": "바질 카프레제",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-034": {
+        "__typename": "PlaceMenuItem",
+        "description": "바삭한 코코넛토핑과 부드러운 팥앙금의 만남",
+        "id": "naver-menu-034",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-003.jpg"
+          }
+        ],
+        "name": "코코넛단팥빵",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "5,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-033": {
+        "__typename": "PlaceMenuItem",
+        "description": "두바이 스타일의 초코렛과 피스타치오의 고소함 카다이프의 바삭한 식감이 매력적인 꾸덕바",
+        "id": "naver-menu-033",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-004.jpg"
+          }
+        ],
+        "name": "두바이 꾸덕바",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-032": {
+        "__typename": "PlaceMenuItem",
+        "description": "강원도 홍천 팥을 직접 쑤어서 하루 숙성후 눈꽃 빙수위 살포시 올린 전국 최고 맛집 빙수",
+        "id": "naver-menu-032",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-005.jpg"
+          }
+        ],
+        "name": "베토벤 특제 팥빙수(시즌)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "16,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-031": {
+        "__typename": "PlaceMenuItem",
+        "description": "베토벤하우스 블루투스 스피커\n(2개 1세트, 일반 튜닝)-영화,가요,TV연결 최적화 모델",
+        "id": "naver-menu-031",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-006.jpg"
+          }
+        ],
+        "name": "베토벤 블루투스 스피커 (베이직)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "280,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-030": {
+        "__typename": "PlaceMenuItem",
+        "description": "베토벤하우스 블루투스 스피커\n(2개 1세트, 최고급 튜닝)-클래식음악 더 생동감 있게",
+        "id": "naver-menu-030",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-007.jpg"
+          }
+        ],
+        "name": "베토벤 블루투스 스피커 (프리미엄)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "380,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-029": {
+        "__typename": "PlaceMenuItem",
+        "description": "세계3대 커피(골드), 베토벤 블렌딩(실버)",
+        "id": "naver-menu-029",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-008.jpg"
+          }
+        ],
+        "name": "베토벤하우스 드립백(7EA)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "가격 변동",
+          "priceType": "dynamic"
+        }
+      },
+      "PlaceMenuItem:naver-menu-028": {
+        "__typename": "PlaceMenuItem",
+        "description": "강아지를 위한 전용음료,멍푸치노\n소화 잘되는 락토프리 우유로 부드럽고 안전하게 만들었어요",
+        "id": "naver-menu-028",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-009.jpg"
+          }
+        ],
+        "name": "멍푸치노",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "5,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-027": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-027",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-010.jpg"
+          }
+        ],
+        "name": "그릭요거트",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-026": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-026",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-011.jpg"
+          }
+        ],
+        "name": "아포카토",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-025": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-025",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-012.jpg"
+          }
+        ],
+        "name": "복숭아아이스티",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "7,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-024": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-024",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-013.jpg"
+          }
+        ],
+        "name": "리얼딸기라떼",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-023": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-023",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-014.jpg"
+          }
+        ],
+        "name": "카푸치노",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-022": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-022",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-015.jpg"
+          }
+        ],
+        "name": "카페라떼",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-021": {
+        "__typename": "PlaceMenuItem",
+        "description": "매장에서 직접 로스팅한 스페셜티원두",
+        "id": "naver-menu-021",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-016.jpg"
+          }
+        ],
+        "name": "아메리카노",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "7,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-020": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-020",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-017.jpg"
+          }
+        ],
+        "name": "파나마 게이샤 에스메랄다 보케테",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "35,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-019": {
+        "__typename": "PlaceMenuItem",
+        "description": "문경 오미자청의 다섯 가지 풍미에 새콤달콤한 여운이 길게 퍼지는 프리미엄 청량 음료.",
+        "id": "naver-menu-019",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-018.jpg"
+          }
+        ],
+        "name": "오미자에이드",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-018": {
+        "__typename": "PlaceMenuItem",
+        "description": "에스프레소+맥주",
+        "id": "naver-menu-018",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-019.jpg"
+          }
+        ],
+        "name": "에스프레소 콘비라",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "12,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-017": {
+        "__typename": "PlaceMenuItem",
+        "description": "신선하게 착즙한 베르가못에 은은한 플러럴 시트러스 향이 기분까지 환하게 밝혀 줍니다.",
+        "id": "naver-menu-017",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-020.jpg"
+          }
+        ],
+        "name": "베르가못 에어리스(ONLY ICE)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-016": {
+        "__typename": "PlaceMenuItem",
+        "description": "유기농 치커리를 로스팅한 제로 카페인 대체 커피. 풍부한 식이섬유와 제로설탕",
+        "id": "naver-menu-016",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-021.jpg"
+          }
+        ],
+        "name": "무카페인 커피(치코리카노,치코라떼)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "7,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-015": {
+        "__typename": "PlaceMenuItem",
+        "description": "벨벳처럼 매끄러운 질감 은은한 단맛 고급스런 여운을 담은 프리미엄 블렌드 유자 블랙티",
+        "id": "naver-menu-015",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-022.jpg"
+          }
+        ],
+        "name": "베토벤 유자 벨벳 (ONLY ICE)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-014": {
+        "__typename": "PlaceMenuItem",
+        "description": "제주의 푸른 차밭에서 온 말차와 오트밀크의 담백한 조화, 마음까지 맑아지는 한 잔",
+        "id": "naver-menu-014",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-023.jpg"
+          }
+        ],
+        "name": "제주 말차 오트라떼(HOT/ICE)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-013": {
+        "__typename": "PlaceMenuItem",
+        "description": "제주의 볶은 차 향이 고소한 오트밀크와 만나,하루의 끝에도 편안하게 즐길 수 있는 라떼",
+        "id": "naver-menu-013",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-024.jpg"
+          }
+        ],
+        "name": "제주 호지차 오트라떼(HOT/ICE)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-012": {
+        "__typename": "PlaceMenuItem",
+        "description": "겨울 눈꽃을 닮은 청량한 화이트 뱅쇼",
+        "id": "naver-menu-012",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-025.jpg"
+          }
+        ],
+        "name": "블랑 뱅쇼(ICE ONLY)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "12,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-011": {
+        "__typename": "PlaceMenuItem",
+        "description": "레몬과 허브 향이 은은한 레드 뱅쇼",
+        "id": "naver-menu-011",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-026.jpg"
+          }
+        ],
+        "name": "루즈 뱅쇼(HOT ONLY)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "12,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-010": {
+        "__typename": "PlaceMenuItem",
+        "description": "진한 스페셜티커피에 실키한 거품을 더해 부드러우면서도 깊은 커피 풍미를 즐길 수 있는 음료",
+        "id": "naver-menu-010",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-027.jpg"
+          }
+        ],
+        "name": "플랫화이트",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-009": {
+        "__typename": "PlaceMenuItem",
+        "description": null,
+        "id": "naver-menu-009",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-028.jpg"
+          }
+        ],
+        "name": "코코넛돌체라떼",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-008": {
+        "__typename": "PlaceMenuItem",
+        "description": "너츠(땅콩)크림과 진한 에스프레소의 조화",
+        "id": "naver-menu-008",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-029.jpg"
+          }
+        ],
+        "name": "베토벤너츠프레소",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-007": {
+        "__typename": "PlaceMenuItem",
+        "description": "바다빛 슈퍼푸드 스무디, 면역력과 활력을 더해요\n붉은 꽃과 뿌리채소가 선사하는 활력과 균형",
+        "id": "naver-menu-007",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-030.jpg"
+          }
+        ],
+        "name": "헤일리비버 스무디(오션 / 루비)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "12,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-006": {
+        "__typename": "PlaceMenuItem",
+        "description": "달콤하고 시원한 수박과 쫄깃한 코코넛 젤리의 만남! 청량한 수박 플로트를 즐겨보세요.",
+        "id": "naver-menu-006",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-031.jpg"
+          }
+        ],
+        "name": "워터멜론 플로트",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-005": {
+        "__typename": "PlaceMenuItem",
+        "description": "달콤하고 산뜻한 애플주스에 은은한 얼그레이 얼음을 더해 녹을수록 풍미를 담은 프리미엄티",
+        "id": "naver-menu-005",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-032.jpg"
+          }
+        ],
+        "name": "애플 얼그레이스노우(NEW)",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "8,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-004": {
+        "__typename": "PlaceMenuItem",
+        "description": "달콤하게 절인 수제토마토청에 향긋한 생바질과 톡 쏘는 탄산이 어우러진 이색 청량 에이드.",
+        "id": "naver-menu-004",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-033.jpg"
+          }
+        ],
+        "name": "토마토 바질 에이드",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "9,500원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-003": {
+        "__typename": "PlaceMenuItem",
+        "description": "\"클래식한 조합의 현대적 해석\" 에스프레소의 갚은 향과 플랫화이트의 부드러움을 담은 세트",
+        "id": "naver-menu-003",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-034.jpg"
+          }
+        ],
+        "name": "베토벤 커피 플래터",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "12,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-002": {
+        "__typename": "PlaceMenuItem",
+        "description": "영종도 바다의 뻘 밭을 모티브로 한 최고급 초콜릿 무스",
+        "id": "naver-menu-002",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-035.jpg"
+          }
+        ],
+        "name": "Beethoven Mud flat",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "12,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceMenuItem:naver-menu-001": {
+        "__typename": "PlaceMenuItem",
+        "description": "파나마 게이샤, 자메이카 블루마운틴 No.1, 하와이안 코나와 무료 베이커리 택 1 포함",
+        "id": "naver-menu-001",
+        "images": [
+          {
+            "__typename": "PlaceMenuImage",
+            "url": "https://example.invalid/menu-image-036.jpg"
+          }
+        ],
+        "name": "세계 3대 커피 오마카세",
+        "price": {
+          "__typename": "PlaceMenuPrice",
+          "displayText": "50,000원",
+          "priceType": "fixed"
+        }
+      },
+      "PlaceDetailBase:900000002": {
+        "__typename": "PlaceDetailBase",
+        "category": "카페,디저트",
+        "id": "900000002",
+        "name": "회귀 검증 가게 2"
+      }
+    },
+    "receipt": {
+      "assessment": "HELD",
+      "reasons": [
+        "MULTIPLE_HOURS_BLOCKS"
+      ],
+      "menuSources": {
+        "baemin": "UNVERIFIED",
+        "naver": "UNVERIFIED",
+        "version": 1
+      }
+    }
+  },
+  {
+    "captureId": "00000000-0000-4000-8000-000000000003",
+    "storeId": 1003,
+    "externalId": "900000003",
+    "observedAt": "2026-11-29T09:40:48.780217+00:00",
+    "originalPayloadSha256": "6a1fe7f5b2cbbe3064069c8f87e21b42960b48d3a554887996c93ace512e3f77",
+    "projection": "Minimal regression projection; identity IDs, store names and image URLs anonymized; menu values, hours and retained reference relationships preserved; originalPayloadSha256 identifies the private source, not this projection.",
+    "payload": {
+      "ROOT_QUERY": {
+        "placeDetail({\"input\":{\"id\":\"900000003\"}})": {
+          "__typename": "PlaceDetail",
+          "baemin": null,
+          "base": {"__ref": "PlaceDetailBase:900000003"},
+          "menuImages": null,
+          "newBusinessHours": [
+            {
+              "__typename": "NewBusinessHour",
+              "businessHours": [
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "일",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "월",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "화",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "수",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "목",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "금",
+                  "description": null,
+                  "lastOrderTimes": null
+                },
+                {
+                  "__typename": "WorkingHoursInfo",
+                  "breakHours": [],
+                  "businessHours": {
+                    "__typename": "StartEndTime",
+                    "end": "20:00",
+                    "start": "10:00"
+                  },
+                  "day": "토",
+                  "description": null,
+                  "lastOrderTimes": null
+                }
+              ],
+              "businessStatusDescription": {
+                "__typename": "BusinessStatusDescription",
+                "description": "20:00에 영업 종료",
+                "status": "영업 중"
+              },
+              "name": ""
+            }
+          ],
+          "placeMenus": null
+        }
+      },
+      "PlaceDetailBase:900000003": {
+        "__typename": "PlaceDetailBase",
+        "category": "베이커리",
+        "id": "900000003",
+        "name": "회귀 검증 가게 3"
+      }
+    },
+    "receipt": {
+      "assessment": "PARTIAL",
+      "reasons": [
+        "MENU_INCOMPLETE"
+      ],
+      "menuSources": {
+        "baemin": "NOT_PROVIDED",
+        "naver": "NOT_PROVIDED",
+        "version": 1
+      }
+    }
+  },
+  {
+    "captureId": "00000000-0000-4000-8000-000000000004",
+    "storeId": 1004,
+    "externalId": "900000004",
+    "observedAt": "2026-11-29T09:40:50.853565+00:00",
+    "originalPayloadSha256": "138fbf29ab483a1aab63b683902ae8724f1561532a685301be9043b40aa7a511",
+    "projection": "Minimal regression projection; identity IDs, store names and image URLs anonymized; menu values, hours and retained reference relationships preserved; originalPayloadSha256 identifies the private source, not this projection.",
+    "payload": {
+      "ROOT_QUERY": {
+        "placeDetail({\"input\":{\"id\":\"900000004\"}})": {
+          "__typename": "PlaceDetail",
+          "baemin": null,
+          "base": {"__ref": "PlaceDetailBase:900000004"},
+          "menuImages": [
+            {
+              "__typename": "MenuImage",
+              "imageUrl": "https://example.invalid/menu-image-001.jpg"
+            }
+          ],
+          "newBusinessHours": [],
+          "placeMenus": null
+        }
+      },
+      "PlaceDetailBase:900000004": {
+        "__typename": "PlaceDetailBase",
+        "category": "베이커리",
+        "id": "900000004",
+        "name": "회귀 검증 가게 4"
+      }
+    },
+    "receipt": {
+      "assessment": "PARTIAL",
+      "reasons": [
+        "MENU_INCOMPLETE"
+      ],
+      "menuSources": {
+        "baemin": "NOT_PROVIDED",
+        "naver": "NOT_PROVIDED",
+        "version": 1
+      }
+    }
+  },
+  {
+    "captureId": "00000000-0000-4000-8000-000000000005",
+    "storeId": 1005,
+    "externalId": "900000005",
+    "observedAt": "2026-11-29T09:40:37.785031+00:00",
+    "originalPayloadSha256": "286917385898d15ebcd627a433595f8acfc144693ae815e7583be535e2765d7e",
+    "projection": "Minimal regression projection; identity IDs, store names and image URLs anonymized; menu values, hours and retained reference relationships preserved; originalPayloadSha256 identifies the private source, not this projection.",
+    "payload": {
+      "ROOT_QUERY": {
+        "placeDetail({\"input\":{\"id\":\"900000005\"}})": {
+          "__typename": "PlaceDetail",
+          "baemin": null,
+          "base": {"__ref": "PlaceDetailBase:900000005"},
+          "menuImages": null,
+          "newBusinessHours": [],
+          "placeMenus": null
+        }
+      },
+      "PlaceDetailBase:900000005": {
+        "__typename": "PlaceDetailBase",
+        "category": "베이커리",
+        "id": "900000005",
+        "name": "회귀 검증 가게 5"
+      }
+    },
+    "receipt": {
+      "assessment": "PARTIAL",
+      "reasons": [
+        "MENU_INCOMPLETE"
+      ],
+      "menuSources": {
+        "baemin": "NOT_PROVIDED",
+        "naver": "NOT_PROVIDED",
+        "version": 1
+      }
+    }
+  }
+]

@@ -87,6 +87,35 @@ class ResponseCaptureServiceTest {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM response_incident", Integer.class)).isEqualTo(1);
 	}
 
+	@Test
+	void 서로_다른_가게의_메뉴_격리도_하나의_장애_유형으로_묶인다() {
+		ResponseDiagnostics diagnostics = new ResponseDiagnostics(mapper,
+			new sweetgirl.dataops.snapshot.parser.NaverPlaceParser(),
+			new sweetgirl.dataops.snapshot.parser.BusinessHoursParser(),
+			new sweetgirl.dataops.snapshot.parser.MenuEvidenceParser(mapper));
+		for (int index : List.of(1, 2)) {
+			String payload = """
+				{"PlaceDetailBase:%1$s":{"id":"%1$s","name":"검증 가게"},
+				 "ROOT_QUERY":{"placeDetail({\\\"input\\\":{\\\"id\\\":\\\"%1$s\\\"}})":{
+				 "placeMenus":null,"newBusinessHours":[],
+				 "baemin":{"__typename":"PlaceDetail_BaeminData","menus":[
+				 {"__typename":"PlaceDetail_BaeminMenu","id":"root-%1$s","name":"소금빵","price":"3000"}],
+				 "menuGroups":[{"__typename":"PlaceDetail_BaeminMenuGroup","id":"group-%1$s","name":"빵",
+				 "menus":[{"__typename":"PlaceDetail_BaeminMenu","id":"outside-%1$s","name":"소금빵","price":"3000"}]}]}}}}
+				""".formatted(index);
+			SnapshotSubmitRequest request = new SnapshotSubmitRequest((long)index, SyncSource.NAVER,
+				mapper.readTree(payload), null, "quarantine-" + index, String.valueOf(index), observed, 1L);
+			ResponseDiagnostics.Report report = diagnostics.inspect(request);
+			assertThat(report.held()).isFalse();
+			assertThat(report.issues()).extracting(ResponseDiagnostics.Issue::code).contains("BAEMIN_GROUP_MEMBER_QUARANTINED");
+			service.receive(request);
+			service.assess(request.observationId(), "NAVER", report);
+			service.assess(request.observationId(), "NAVER", report);
+		}
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM response_incident", Integer.class)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM response_incident_sample", Integer.class)).isEqualTo(2);
+	}
+
 	@Test void newer_held_capture_blocks_replay_but_unverified_target_and_future_clock_do_not() {
 		var ready = new ResponseDiagnostics.Report("parser", List.of());
 		service.receive(request("old", "{\"v\":1}"));

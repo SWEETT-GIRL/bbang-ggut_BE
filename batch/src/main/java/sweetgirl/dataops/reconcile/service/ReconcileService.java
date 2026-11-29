@@ -3,6 +3,8 @@ package sweetgirl.dataops.reconcile.service;
 import sweetgirl.dataops.autoapply.AutomaticApplyException;
 
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -109,7 +111,7 @@ public class ReconcileService {
 	 * 이 판정에 쓴 정책의 버전 — 병합 정책(MergePolicy)·제외 필터(BeverageFilter)·종류 분류(MenuCategoryClassifier)
 	 * 중 하나라도 바뀌면 올린다. 같은 결과가 나왔을 때 "정책이 바뀌었는데 결과가 같다"와 "판정을 안 했다"를 가른다.
 	 */
-	private static final String POLICY_VERSION = "naver-reconcile-2026-11-28-menu-policy";
+	private static final String POLICY_VERSION = "naver-reconcile-2026-11-29-observation-isolation-r3";
 
 	/**
 	 * 이 판정이 실제로 다시 보는 묶음 — 범위 정리의 경계다.
@@ -552,6 +554,8 @@ public class ReconcileService {
 		Map<String, ParsedMenu> naver = menusByName(naverAllowed ? parsedPlace.menus() : List.of());
 		Map<String, ParsedMenu> baemin = menusByName(baeminAllowed ? parsedPlace.baeminMenus() : List.of());
 		Set<String> observedBaeminTargets = new HashSet<>();
+		Map<ProvenanceSource, Integer> descriptionExclusions = new EnumMap<>(ProvenanceSource.class);
+		Map<ProvenanceSource, List<String>> descriptionExcludedNames = new EnumMap<>(ProvenanceSource.class);
 		Set<String> names = new java.util.LinkedHashSet<>(naver.keySet());
 		names.addAll(baemin.keySet());
 		for (String name : names) {
@@ -561,14 +565,28 @@ public class ReconcileService {
 				ProvenanceSource source = naver.containsKey(name) ? ProvenanceSource.NAVER : ProvenanceSource.BAEMIN;
 				String target = "menu.add." + truncate(name, 50);
 				if (source == ProvenanceSource.BAEMIN) observedBaeminTargets.add(target);
-				if (!beverageFilter.isExcluded(menu.name(), menu.groupName()))
+				Optional<String> exclusionReason = beverageFilter.newMenuExclusionReason(
+					withoutStock(menu.name()), menu.groupName(), menu.description());
+				if (exclusionReason.isEmpty()) {
 					proposeMenu(storeId, generation, target, null, menuJson(menu), source, provenance.get(target));
+				} else if (exclusionReason.filter(BeverageFilter.DESCRIPTION_DRINK_REASON::equals).isPresent()) {
+					descriptionExclusions.merge(source, 1, Integer::sum);
+					List<String> excludedNames = descriptionExcludedNames.computeIfAbsent(source, key -> new ArrayList<>());
+					if (excludedNames.size() < 20) excludedNames.add(menu.name().substring(0,
+						menu.name().offsetByCodePoints(0, Math.min(120, menu.name().codePointCount(0, menu.name().length())))));
+				}
 				continue;
 			}
 			// Exclusion is one operation: do not update price/description first and invalidate its old-value CAS.
 			if (!current.userAdded() && beverageFilter.isPoke(current.name())) continue;
 			reconcileMenuField(storeId, generation, current, naver.get(name), baemin.get(name), provenance, "price", observedBaeminTargets);
 			if (!current.userAdded()) reconcileMenuField(storeId, generation, current, naver.get(name), baemin.get(name), provenance, "description", observedBaeminTargets);
+		}
+		for (Map.Entry<ProvenanceSource, Integer> exclusion : descriptionExclusions.entrySet()) {
+			List<String> excludedNames = descriptionExcludedNames.get(exclusion.getKey());
+			log.info("신규 메뉴 설명 근거 제외 storeId={} source={} reason={} count={} snapshotId={} menuNames={} omittedNames={}",
+				storeId, exclusion.getKey(), BeverageFilter.DESCRIPTION_DRINK_REASON, exclusion.getValue(), generation.snapshotId(),
+				objectMapper.writeValueAsString(excludedNames), exclusion.getValue() - excludedNames.size());
 		}
 		// Delivery-list absence never authorizes deletion, including menus previously imported from Baemin.
 		if (naverAllowed && !naver.isEmpty()) for (var entry : currentByName.entrySet()) {

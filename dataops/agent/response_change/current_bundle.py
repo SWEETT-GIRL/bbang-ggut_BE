@@ -381,7 +381,8 @@ class CurrentParserBundleProvider:
         # before any model request when no independently reviewed repair contract exists.
         if codes & {"MENU_CONTAINER_MISSING", "MENU_CONTAINER_UNRECOGNIZED"}:
             raise Hold("MENU_PATH_CHANGE_REVIEW_REQUIRED")
-        codes = codes - {"BAEMIN_INCOMPLETE"}
+        # 배민의 격리 경고만으로 네이버 파서 수정 범위를 넓히지 않는다.
+        codes = codes - {"BAEMIN_INCOMPLETE", "BAEMIN_GROUP_MEMBER_QUARANTINED"}
         if any(code.startswith("BAEMIN_") for code in codes):
             raise Hold("BAEMIN_STRUCTURE_REVIEW_REQUIRED")
         if "MENU_ENTITY_UNSUPPORTED" not in codes or not codes <= ALLOWED_ISSUES:

@@ -95,17 +95,17 @@ public class NaverPlaceParser {
 
 	/**
 	 * 영업시간·영업상태의 실제 위치 (표본 1,000 실측):
-	 * ROOT_QUERY.placeDetail({"input":...}).newBusinessHours({"format":"restaurant"})[0]
+	 * ROOT_QUERY.placeDetail({"input":...}).newBusinessHours({"format":"restaurant"}) 아래 블록을 선택한다.
 	 * 2026-08 말부터는 인자 없는 "newBusinessHours" 키로도 온다(09-04 실측 최근 300건 중 267건) — 접두 "newBusinessHours" 로 둘 다 잡는다.
 	 * — ROOT_QUERY 필드 키에 GraphQL 인자가 포함되므로 접두 매칭으로 찾는다.
 	 * PlaceDetailBase.openingHours 는 전부 null — 쓰지 않는다.
 	 */
 	private JsonNode findNewBusinessHoursNode(JsonNode apolloState) {
-		JsonNode placeDetail = resolveDeep(
-			apolloState, findFieldByPrefix(apolloState.path("ROOT_QUERY"), "placeDetail("), 0);
-		JsonNode hoursContainer = resolveDeep(
-			apolloState, findFieldByPrefix(placeDetail, "newBusinessHours"), 0);
-		return hoursContainer.path(0);
+		JsonNode placeDetail = resolveReference(
+			apolloState, findFieldByPrefix(apolloState.path("ROOT_QUERY"), "placeDetail("));
+		JsonNode hoursContainer = findFieldByPrefix(placeDetail, "newBusinessHours");
+		BusinessHoursSelector.Selection selection = BusinessHoursSelector.select(apolloState, hoursContainer);
+		return selection.selected() ? resolveDeep(apolloState, selection.block(), 0) : MissingNode.getInstance();
 	}
 
 	private String parseBusinessStatus(JsonNode hoursRoot) {
