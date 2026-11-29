@@ -41,15 +41,39 @@ public final class RefreshBatchMain {
         var source = new DriverManagerDataSource(required("DATAOPS_DB_URL"), required("DATAOPS_DB_USERNAME"), required("DATAOPS_DB_PASSWORD"));
         try (var work = new RefreshWorkRepository(source.getConnection())) {
             Files.createDirectories(options.workDir());
-            work.plan(options.runId(), options.limit(), options.server(), options.workDir());
+            work.plan(options.runId(), options.limit(), options.server(), options.workDir(), options.selected(), options.spool());
             var manager = new JdbcTransactionManager(source);
             JobRepository repository = repository(source, manager);
             var noTransaction = new DefaultTransactionAttribute(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+            long deadline = System.nanoTime() + (long)(options.maxSeconds() * 1_000_000_000);
+            var sourceExit = new java.util.concurrent.atomic.AtomicInteger(1);
+            var recovery = new StepBuilder("recover-retained", repository).tasklet((contribution, context) -> {
+                if (options.recoveryWorker() != null) {
+                    int code = runProcess(options, new ProcessBuilder(options.python(), options.recoveryWorker().toString(),
+                        "--server", options.server(), "--limit", "5", "--max", Integer.toString(options.limit()), "--max-cooldowns", "0",
+                        "--max-hours", Double.toString(options.maxSeconds()/3600), "--summary", options.workDir().resolve("recovery-summary.json").toString()),
+                        (long)options.maxSeconds() + 180);
+                    if (code != 0) { sourceExit.set(code); throw new IllegalStateException("Retained recovery incomplete: " + code); }
+                }
+                return RepeatStatus.FINISHED;
+            }, manager).transactionAttribute(noTransaction).build();
+            var prepareContext = new StepBuilder("prepare-recovery-context", repository).tasklet((contribution, context) -> {
+                Path targets = options.workDir().resolve("recovery-targets.json");
+                write(targets, work.pendingTargets(options.runId()));
+                int code = runProcess(options, new ProcessBuilder(options.python(),options.worker().toString(),
+                    "--server",options.server(),"--prepare-context",targets.toString(),"--context-dir",options.workDir().resolve("context").toString()),
+                    (long)options.maxSeconds() + 180);
+                if (code != 0) throw new IllegalStateException("Recovery context preparation failed");
+                return RepeatStatus.FINISHED;
+            },manager).transactionAttribute(noTransaction).allowStartIfComplete(true).build();
             var process = new StepBuilder("refresh-items", repository).tasklet((contribution, context) -> {
+                if (System.nanoTime() >= deadline && ((Number)work.counts(options.runId()).get("pending")).longValue() > 0) {
+                    sourceExit.set(4); throw new IllegalStateException("Refresh budget exhausted; original worklist retained");
+                }
                 var next = work.next(options.runId());
                 if (next.isEmpty()) return RepeatStatus.FINISHED;
                 var item = next.get();
-                work.requireRetainedEvidence(item, options.workDir().resolve("spool"));
+                work.requireRetainedEvidence(item, options.spool());
                 var receipt = runItem(options, item);
                 String outcome = RefreshReceipt.outcome(item.captureId().toString(), receipt);
                 work.complete(options.runId(), item, outcome, MAPPER.writeValueAsString(receipt));
@@ -62,7 +86,9 @@ public final class RefreshBatchMain {
                 work.finish(options.runId());
                 return RepeatStatus.FINISHED;
             }, manager).transactionAttribute(noTransaction).build();
-            Job job = new JobBuilder("dataops-refresh", repository).start(process).next(reconcile).build();
+            var jobBuilder = new JobBuilder("dataops-refresh", repository);
+            Job job = (options.recoveryWorker() == null ? jobBuilder.start(prepareContext) : jobBuilder.start(recovery).next(prepareContext))
+                .next(process).next(reconcile).build();
             var registry = new MapJobRegistry(); registry.register(job);
             var operator = new TaskExecutorJobOperator();
             operator.setJobRepository(repository); operator.setJobRegistry(registry);
@@ -73,6 +99,7 @@ public final class RefreshBatchMain {
             boolean recovered = previous != null && previous.isRunning();
             if (recovered) operator.recover(previous);
             long started = System.nanoTime();
+            var beforeItems = work.metrics(options.runId());
             write(options.workDir().resolve("phase-start.json"), Map.of("epochMillis", System.currentTimeMillis(), "recoveredOrphan", recovered));
             var execution = previous != null && previous.getStatus() == BatchStatus.COMPLETED
                 ? previous : operator.start(job, parameters);
@@ -80,13 +107,19 @@ public final class RefreshBatchMain {
             boolean completed = execution.getStatus() == BatchStatus.COMPLETED;
             if (completed) RefreshWorkRepository.requireComplete(counts);
             var result = new HashMap<String, Object>(counts);
+            var items = work.metrics(options.runId());
+            var currentItems = new HashMap<String, Object>();
+            items.forEach((key, value) -> currentItems.put(key, ((Number)value).longValue() - ((Number)beforeItems.get(key)).longValue()));
+            result.put("items", items); result.put("itemsCurrent", currentItems);
+            result.put("steps", CycleBatchMain.stepDiagnostics(execution));
             result.put("runId", options.runId()); result.put("jobExecutionId", execution.getId());
+            result.put("reusedCompletedExecution", previous != null && previous == execution);
             result.put("jobStatus", execution.getStatus().name()); result.put("jobExitStatus", execution.getExitStatus().getExitCode());
             result.put("recoveredOrphan", recovered); result.put("seconds", (System.nanoTime()-started)/1_000_000_000.0);
             result.put("completedAt", Instant.now().toString());
             write(options.workDir().resolve("summary.json"), result);
             System.out.println("REFRESH_RESULT " + MAPPER.writeValueAsString(result));
-            return completed ? 0 : 1;
+            return completed ? 0 : sourceExit.get();
         }
     }
 
@@ -102,15 +135,27 @@ public final class RefreshBatchMain {
         write(request, Map.of("storeId", item.storeId(), "source", "NAVER", "externalId", item.externalId(),
             "observationId", item.captureId().toString(), "attemptSeq", item.attemptSeq()));
         var builder = new ProcessBuilder(options.python(), options.worker().toString(), "--server", options.server(),
-            "--request", request.toString(), "--receipt", receipt.toString());
-        builder.environment().put("DATAOPS_CAPTURE_DIR", options.workDir().resolve("spool").toString());
+            "--request", request.toString(), "--receipt", receipt.toString(),
+            "--context-file", options.workDir().resolve("context").resolve(item.captureId() + ".json").toString());
+        if (runProcess(options, builder, 180) != 0)
+            throw new IllegalStateException("Item worker incomplete; evidence retained for restart, store=" + item.storeId());
+        return MAPPER.readTree(Files.readString(receipt));
+    }
+
+    private static int runProcess(Options options, ProcessBuilder builder, long timeoutSeconds) throws Exception {
+        builder.environment().put("DATAOPS_CAPTURE_DIR", options.spool().toString());
         builder.environment().put("DATAOPS_COORDINATOR_PID", Long.toString(ProcessHandle.current().pid()));
         builder.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(options.workDir().resolve("worker.log").toFile()));
         Process child = builder.start();
         try {
-            if (!child.waitFor(180, TimeUnit.SECONDS) || child.exitValue() != 0)
-                throw new IllegalStateException("Item worker incomplete; evidence retained for restart, store=" + item.storeId());
-            return MAPPER.readTree(Files.readString(receipt));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+            while (!child.waitFor(1, TimeUnit.SECONDS)) {
+                String launcher = System.getenv("DATAOPS_LAUNCHER_PID");
+                if (System.nanoTime() > deadline || launcher != null
+                        && !ProcessHandle.of(Long.parseLong(launcher)).map(ProcessHandle::isAlive).orElse(false))
+                    throw new IllegalStateException("Refresh worker interrupted or timed out");
+            }
+            return child.exitValue();
         } finally {
             if (child.isAlive()) { child.destroyForcibly(); child.waitFor(10, TimeUnit.SECONDS); }
         }
@@ -127,11 +172,13 @@ public final class RefreshBatchMain {
         Files.writeString(path, MAPPER.writeValueAsString(value));
     }
 
-    record Options(UUID runId, int limit, String server, Path workDir, String python, Path worker) {
+    record Options(UUID runId, int limit, String server, Path workDir, String python, Path worker,
+                   java.util.List<Long> selected, Path spool, double maxSeconds, Path recoveryWorker) {
         static Options parse(String[] args) {
             Map<String, String> values = new HashMap<>();
             for (int index=0; index<args.length; index+=2) {
-                if (index+1 == args.length || !java.util.Set.of("--run-id","--limit","--server","--work-dir","--python","--worker").contains(args[index])
+                if (index+1 == args.length || !java.util.Set.of("--run-id","--limit","--server","--work-dir","--python","--worker",
+                        "--store-ids","--spool-dir","--max-seconds","--recovery-worker").contains(args[index])
                         || values.put(args[index],args[index+1]) != null) throw new IllegalArgumentException("Invalid arguments");
             }
             int limit = Integer.parseInt(values.getOrDefault("--limit", "20"));
@@ -140,9 +187,16 @@ public final class RefreshBatchMain {
             if (!java.util.Set.of("http","https").contains(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null
                     || uri.getQuery()!=null || uri.getFragment()!=null || !uri.getPath().isEmpty())
                 throw new IllegalArgumentException("Invalid DataOps server origin");
-            return new Options(UUID.fromString(values.get("--run-id")), limit, uri.toString(),
-                Path.of(values.get("--work-dir")).toAbsolutePath().normalize(), values.getOrDefault("--python","python3"),
-                Path.of(values.get("--worker")).toAbsolutePath().normalize());
+            Path workDir = Path.of(values.get("--work-dir")).toAbsolutePath().normalize();
+            var selected = values.containsKey("--store-ids") ? java.util.Arrays.stream(values.get("--store-ids").split(",")).map(Long::parseLong).distinct().sorted().toList()
+                : java.util.List.<Long>of();
+            double maxSeconds = Double.parseDouble(values.getOrDefault("--max-seconds","28800"));
+            if (selected.size() > 50 || selected.size() > limit || selected.stream().anyMatch(id -> id < 1)
+                    || !Double.isFinite(maxSeconds) || maxSeconds <= 0) throw new IllegalArgumentException("Invalid refresh scope or budget");
+            return new Options(UUID.fromString(values.get("--run-id")), limit, uri.toString(), workDir, values.getOrDefault("--python","python3"),
+                Path.of(values.get("--worker")).toAbsolutePath().normalize(), selected,
+                Path.of(values.getOrDefault("--spool-dir",workDir.resolve("spool").toString())).toAbsolutePath().normalize(), maxSeconds,
+                selected.isEmpty() && values.containsKey("--recovery-worker") ? Path.of(values.get("--recovery-worker")).toAbsolutePath() : null);
         }
     }
 }

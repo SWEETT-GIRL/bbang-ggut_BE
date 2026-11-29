@@ -206,6 +206,7 @@ def read_records(directory):
 
 def summarize(directory):
     records, invalid = read_records(directory)
+    records = [row for row in records if not row.get('reused_completed_execution')]
     workflows = {}
     for record in records:
         group = workflows.setdefault(record["command"], {"runs": 0, "outcomes": {}, "completed_durations_seconds": []})
@@ -223,6 +224,7 @@ def summarize(directory):
 
 def metrics(directory, command):
     records, invalid = read_records(directory)
+    records = [row for row in records if not row.get('reused_completed_execution')]
     selected = [row for row in records if row["command"] == command and row["status"] != "REJECTED_OVERLAP"]
     if not selected:
         return ""

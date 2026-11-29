@@ -24,13 +24,16 @@ class RefreshWorkPostgresTest {
     private JdbcTemplate jdbc;
     private DriverManagerDataSource source;
     private String schema;
+    private java.sql.Connection fixtureGate;
     private final UUID runId = UUID.randomUUID();
     private final Path workDir = Path.of("/local-only/refresh-test");
 
-    @BeforeEach void setup() {
+    @BeforeEach void setup() throws Exception {
         String url = System.getenv("DATAOPS_REFRESH_TEST_URL");
         String password = System.getenv("DATAOPS_REFRESH_TEST_PASSWORD");
         admin = new JdbcTemplate(new DriverManagerDataSource(url, "postgres", password));
+        fixtureGate = admin.getDataSource().getConnection();
+        try (var statement = fixtureGate.createStatement()) { statement.execute("SELECT pg_advisory_lock(1072,99)"); }
         schema = "refresh_test_" + UUID.randomUUID().toString().replace("-", "");
         admin.execute("CREATE SCHEMA " + schema);
         source = new DriverManagerDataSource(url + "?currentSchema=" + schema, "postgres", password);
@@ -41,10 +44,13 @@ class RefreshWorkPostgresTest {
             claim_token uuid,attempt_seq bigint NOT NULL DEFAULT 0)
             """);
         jdbc.execute("CREATE TABLE response_capture(capture_id text PRIMARY KEY)");
-        new ResourceDatabasePopulator(new ClassPathResource("db/dataops-migration/V20261129010000__refresh_batch_execution.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/dataops-migration/V20261129010000__refresh_batch_execution.sql"), new ClassPathResource("db/dataops-migration/V20261129020000__freshness_cycle_execution.sql"), new ClassPathResource("db/dataops-migration/V20261129030000__refresh_shared_spool.sql")).execute(source);
         jdbc.execute("INSERT INTO store_sync_state(id,store_id,source,state,external_id,next_due_at) SELECT n,n,'NAVER','ACTIVE',n::text,localtimestamp-interval '1 day' FROM generate_series(1,21) n");
     }
-    @AfterEach void cleanup() { if (schema != null) admin.execute("DROP SCHEMA " + schema + " CASCADE"); }
+    @AfterEach void cleanup() throws Exception {
+        try { if (schema != null) admin.execute("DROP SCHEMA " + schema + " CASCADE"); }
+        finally { if (fixtureGate != null) fixtureGate.close(); }
+    }
 
     @Test void released_session_resumes_original_claims_without_waiting_two_hours() throws Exception {
         RefreshWorkRepository.Work stopped;
@@ -79,7 +85,8 @@ class RefreshWorkPostgresTest {
             assertThatThrownBy(() -> work.plan(runId,20,"http://localhost:2",workDir)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> work.plan(runId,20,"http://localhost:1",Path.of("/different"))).isInstanceOf(IllegalArgumentException.class);
             work.plan(UUID.randomUUID(),1,"http://localhost:1",workDir);
-            assertThatThrownBy(() -> work.plan(UUID.randomUUID(),20,"http://localhost:1",workDir)).isInstanceOf(IllegalStateException.class);
+            var empty = UUID.randomUUID(); work.plan(empty,20,"http://localhost:1",workDir);
+            assertThat(work.finish(empty)).containsEntry("planned_count",0);
         }
     }
 
@@ -93,6 +100,19 @@ class RefreshWorkPostgresTest {
                 "now",LocalDateTime.now(),"leaseExpiry",LocalDateTime.now().minusHours(2),"limit",5,"token",UUID.randomUUID()));
             assertThat(claimed).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT attempt_seq FROM store_sync_state WHERE id=9",Long.class)).isZero();
+        }
+    }
+
+    @Test void selected_scope_is_fixed_and_partly_ineligible_selection_is_not_silently_completed() throws Exception {
+        try (var work = new RefreshWorkRepository(source.getConnection())) {
+            assertThatThrownBy(() -> work.plan(runId,20,"http://localhost:1",workDir,List.of(1L,99L),workDir.resolve("spool")))
+                .isInstanceOf(IllegalStateException.class);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_run",Long.class)).isZero();
+            work.plan(runId,20,"http://localhost:1",workDir,List.of(3L,1L),workDir.resolve("spool"));
+            assertThat(work.counts(runId)).containsEntry("planned_count",2);
+            assertThatThrownBy(() -> work.plan(runId,20,"http://localhost:1",workDir,List.of(1L),workDir.resolve("spool")))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThat(work.next(runId).orElseThrow().storeId()).isEqualTo(1);
         }
     }
 

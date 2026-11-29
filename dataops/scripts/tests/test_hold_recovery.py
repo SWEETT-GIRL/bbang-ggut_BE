@@ -50,6 +50,24 @@ class HoldRecoveryTest(unittest.TestCase):
         self.assertEqual(len(recovery.due(self.now, False)), 1)
         self.assertEqual(len(recovery.due(self.now, True)), 10)
 
+    def test_batch_recovery_step_never_claims_new_stores_and_remaining_work_is_incomplete(self):
+        self.record(['VALUE_DRIFTED'], store=1)
+        self.record(['VALUE_DRIFTED'], store=2)
+        def submit(server, record, auto_apply):
+            return self.receipt(record['capture_id'], applied=1)
+        with patch.object(worker.time, 'time', return_value=self.now), patch.object(worker.time, 'sleep'), \
+             patch.object(worker, 'fetch_due') as due, \
+             patch.object(worker, 'fetch_place', return_value=worker.FetchResult({}, False, 'SUCCESS')), \
+             patch.object(worker, 'submit_retained', side_effect=submit):
+            self.assertEqual(worker.run('unused',1,1,0,0,spool=self.spool,auto_apply=True,recovery_only=True),4)
+            self.assertEqual(worker.run('unused',1,1,0,0,spool=self.spool,auto_apply=True,recovery_only=True),0)
+            due.assert_not_called()
+
+    def test_batch_recovery_empty_queue_is_noop_without_fetching(self):
+        with patch.object(worker,'fetch_due') as due, patch.object(worker,'fetch_place') as fetch:
+            self.assertEqual(worker.run('unused',1,20,0,0,spool=self.spool,auto_apply=True,recovery_only=True),0)
+            due.assert_not_called(); fetch.assert_not_called()
+
     def test_normal_null_source_unknown_deletion_and_structural_changes_do_not_refetch(self):
         cases = [((), ("MENU_INCOMPLETE",), "SOURCE_UNVERIFIED"),
                  (("SOURCE_UNKNOWN",), (), "REVIEW_REQUIRED"),

@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from batch_execution import WorkflowRun, atomic_json, read_records
 import freshness_cycle as cycle
 import weekly_refresh as weekly
+import spring_cycle
+from batch_execution import metrics
 
 ITEMS = dict(attempted=20, changed=7, unchanged=10, partial=1, held=1, failed=1)
 
@@ -23,20 +25,22 @@ class InvocationCountsTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.logs = self.root / 'weekly'
-        env = patch.dict(os.environ, {'DATAOPS_INVOCATION_ID': str(uuid4()), 'DATAOPS_PUSHGATEWAY_URL': ''})
+        env = patch.dict(os.environ, {'DATAOPS_INVOCATION_ID': str(uuid4()), 'DATAOPS_PUSHGATEWAY_URL': '',
+                                     'DATAOPS_AUTO_APPLY_ENABLED':'true', 'DATAOPS_CAPTURE_DIR': str(self.root/'captures')})
         env.start(); self.addCleanup(env.stop)
         log = patch.object(weekly, 'LOG_DIR', self.logs)
         log.start(); self.addCleanup(log.stop)
         self.args = SimpleNamespace(datasets=['bakeries'], queries=['빵집'], max_regions=5,
                                     max_items=20, server='http://127.0.0.1:8090', crawl_hours=.25)
 
-    def invoke_refresh(self, code, items=None):
-        def worker(script, *arguments, **kwargs):
+    def invoke_refresh(self, code, items=None, reused=False):
+        def worker(command, env, root):
             if items is not None:
-                summary = Path(arguments[arguments.index('--summary') + 1])
-                atomic_json(summary, items)
-            return code, []
-        with patch.object(weekly, 'run_script', side_effect=worker):
+                summary = root / 'spring-refresh/summary.json'
+                atomic_json(summary, dict(items=items, itemsCurrent={key:0 for key in items} if reused else items,
+                    reusedCompletedExecution=reused, jobStatus='COMPLETED' if code == 0 else 'FAILED'))
+            return code
+        with patch.object(spring_cycle, 'java_command', return_value=['java']), patch.object(spring_cycle, 'invoke', side_effect=worker):
             return cycle.execute_track('refresh', self.root / 'cycle', None, None, self.args, None)
 
     def test_invocation_prefix_is_validated_and_preserves_journal_reading(self):
@@ -54,7 +58,7 @@ class InvocationCountsTest(unittest.TestCase):
         self.assertEqual(self.invoke_refresh(0, ITEMS), 1)
         self.assertEqual(self.invoke_refresh(1), 1)
         records = read_records(self.logs / 'runs')[0]
-        self.assertEqual(records[0]['items_current'], ITEMS)
+        self.assertEqual({key:records[0]['items_current'][key] for key in ITEMS}, ITEMS)
         self.assertNotIn('items_current', records[1])
         self.assertEqual(records[1]['items']['attempted'], 20)  # Explicit cycle artifact only.
         self.assertEqual(records[1]['status'], 'FAILED')
@@ -67,17 +71,19 @@ class InvocationCountsTest(unittest.TestCase):
         self.assertEqual(record['status'], 'FAILED')
         self.assertNotIn('items_current', record)
 
-    def test_completed_cycle_skips_processing_and_reports_the_skip(self):
+    def test_completed_cycle_validation_preserves_actual_last_success(self):
         healthy = {**ITEMS, 'failed': 0, 'unchanged': 11}
         self.assertEqual(self.invoke_refresh(0, healthy), 0)
+        before = metrics(self.logs/'runs', 'freshness-refresh')
         parent = WorkflowRun(self.logs, 'freshness-cycle')
-        with parent, patch.object(weekly, 'run_script') as worker:
-            self.assertEqual(cycle.execute_track('refresh', self.root / 'cycle', None, None, self.args, None), 0)
+        with parent:
+            self.assertEqual(self.invoke_refresh(0, healthy, reused=True), 0)
             parent.finish(0)
-            worker.assert_not_called()
         self.assertEqual(parent.record['skipped_tracks'], ['refresh'])
-        self.assertNotIn('items_current', parent.record)
-        self.assertEqual(len(read_records(self.logs / 'runs')[0]), 2)
+        after = metrics(self.logs/'runs', 'freshness-refresh')
+        key = 'bbang_dataops_workflow_last_success_timestamp_seconds '
+        self.assertEqual([line for line in before.splitlines() if line.startswith(key)],
+                         [line for line in after.splitlines() if line.startswith(key)])
 
     def test_legacy_nightly_captures_partial_counts_and_marks_item_failures(self):
         def worker(script, *arguments):
@@ -90,9 +96,10 @@ class InvocationCountsTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(execution.record['items_current'], ITEMS)
 
-    def test_empty_attempt_is_incomplete_and_not_a_fabricated_success(self):
+    def test_verified_empty_worklist_is_a_completed_noop(self):
         empty = {key: 0 for key in ITEMS}
-        self.assertEqual(self.invoke_refresh(0, empty), 4)
+        self.assertEqual(self.invoke_refresh(0, empty), 0)
         record = read_records(self.logs / 'runs')[0][0]
-        self.assertEqual(record['status'], 'INCOMPLETE')
-        self.assertEqual(record['items_current'], empty)
+        self.assertEqual(record['status'], 'COMPLETED')
+        self.assertEqual({key:record['items_current'][key] for key in empty}, empty)
+        self.assertIn('menu_source_not_provided', record['items_current'])

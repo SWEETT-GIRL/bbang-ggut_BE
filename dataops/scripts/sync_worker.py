@@ -212,7 +212,7 @@ def safe_server(server, auto_apply=False):
 
 def run(server: str, limit: int, max_stores: int | None,
         cooldown_minutes: int, max_cooldowns: int, max_hours: float | None = None, spool=None, summary_path=None,
-        auto_apply=False, capabilities=None, store_ids=None) -> int:
+        auto_apply=False, capabilities=None, store_ids=None, recovery_only=False) -> int:
     processed = changed = unchanged = failed = 0
     held = partial = 0
     recovery = None
@@ -239,7 +239,7 @@ def run(server: str, limit: int, max_stores: int | None,
             if remaining is not None and record['request']['storeId'] not in remaining:
                 continue
             if deadline is not None and time.monotonic() >= deadline:
-                return EXIT_SERVER_ERROR if remaining else EXIT_OK
+                return 4 if recovery_only else EXIT_SERVER_ERROR if remaining else EXIT_OK
             try:
                 result = submit_retained(server, record, auto_apply=auto_apply)
                 account(result)
@@ -267,6 +267,8 @@ def run(server: str, limit: int, max_stores: int | None,
             if recovery_due:
                 due_list = [{**record["request"], "_recovery": record} for record in recovery_due[:batch_limit]]
                 recovery_due = recovery_due[batch_limit:]
+            elif recovery_only:
+                break
             else:
                 try:
                     due_list = fetch_due(server, batch_limit) if remaining is None else fetch_due(server, min(batch_limit, 50), remaining)
@@ -383,6 +385,9 @@ def run(server: str, limit: int, max_stores: int | None,
             print("[worker] 최신 전체 상태 — menu_* 출처 상태 / recovery_* 복구 대상 가게 / hold_* 변경 후보: " + json.dumps(recovery.counts(), ensure_ascii=False), flush=True)
         if remaining:
             print(f"[worker] 선택 가게 미처리(리스·스케줄·상태 확인): {sorted(remaining)}", flush=True)
+        if recovery_only and (recovery_due or recovery and recovery.due(time.time(),
+                (capabilities or {}).get("automaticHoursPermissionsReady") is True)): return 4
+        if recovery_only and failed: return EXIT_SERVER_ERROR
         return EXIT_SERVER_ERROR if remaining or applied_counts["auto_apply_failed"] or applied_counts["auto_apply_unknown"] else EXIT_OK
     finally:
         if summary_path:
@@ -407,6 +412,7 @@ def main() -> int:
                                  help="이 시간이 지나면 새 가게를 받지 않고 끝낸다 (야간 수집 시간 상자)")
     argument_parser.add_argument("--summary", help="실제 처리 결과 JSON 경로")
     argument_parser.add_argument("--store-ids", type=int, nargs='+', help="선택 가게만 새 리스로 재수집 (최대 50곳, 기존 due/리스 조건 유지)")
+    argument_parser.add_argument("--recovery-only", action="store_true", help="Retained delivery/recovery only; never claim new due stores")
     arguments = argument_parser.parse_args()
     automatic = os.environ.get('DATAOPS_AUTO_APPLY_ENABLED', 'false')
     if automatic not in ('true', 'false'):
@@ -420,7 +426,7 @@ def main() -> int:
         with spool.exclusive():
             return run(arguments.server, arguments.limit, arguments.max_stores,
                        arguments.cooldown_minutes, arguments.max_cooldowns, arguments.max_hours, spool, arguments.summary,
-                       auto_apply=auto_apply, capabilities=capabilities, store_ids=arguments.store_ids)
+                       auto_apply=auto_apply, capabilities=capabilities, store_ids=arguments.store_ids, recovery_only=arguments.recovery_only)
     except (OSError, ValueError, RuntimeError, requests.RequestException) as error:
         print(f"[worker] 실행 보류: {type(error).__name__}", flush=True)
         return EXIT_SERVER_ERROR

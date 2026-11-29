@@ -13,6 +13,7 @@ import threading
 import requests
 from batch_execution import atomic_json
 from capture_spool import CaptureSpool
+from hold_recovery import HoldRecovery
 import sync_worker
 
 
@@ -33,10 +34,24 @@ def watch_coordinator():
     threading.Thread(target=watch, daemon=True).start()
 
 
-def execute(server, request, receipt_path):
+def prepare_context(targets, directory):
+    spool = CaptureSpool()
+    with spool.exclusive():
+        recovery = HoldRecovery(spool, time.time())
+        for request in targets:
+            atomic_json(directory / (request['observationId'] + '.json'),
+                        {'identity': {key: request[key] for key in ('storeId','source','externalId')},
+                         'recovery': recovery.metadata(request)})
+
+
+def execute(server, request, receipt_path, context_path=None):
     sync_worker.safe_server(server, auto_apply=True)
     spool = CaptureSpool()
     with spool.exclusive():
+        recovery = HoldRecovery(spool, time.time(), scan=context_path is None)
+        context = json.loads(context_path.read_text()) if context_path is not None else None
+        if context is not None and context['identity'] != {key: request[key] for key in ('storeId','source','externalId')}:
+            raise ValueError('Recovery context identity mismatch')
         path = spool.path(request['observationId'])
         fetched_now = not path.exists()
         if fetched_now:
@@ -46,7 +61,8 @@ def execute(server, request, receipt_path):
                 raise RuntimeError('Fetch did not yield a usable observation: ' + fetched.kind)
             body = {**request, 'observedAt': datetime.now(timezone.utc).isoformat(), 'payload': fetched.payload}
             metadata = asdict(fetched); metadata.pop('payload')
-            record = spool.retain(request['observationId'], body, metadata)
+            record = spool.retain(request['observationId'], body, metadata,
+                                  recovery=context['recovery'] if context is not None else recovery.metadata(body))
         else:
             record = spool.read(path)
             if any(record['request'].get(key) != value for key, value in request.items()):
@@ -55,6 +71,7 @@ def execute(server, request, receipt_path):
         # a previous UNKNOWN/FAILED response may have been resolved since that local receipt.
         receipt = sync_worker.submit_retained(server, record, auto_apply=True)
         spool.acknowledge(record, receipt)
+        recovery.observe(spool.read(path), time.time())
         atomic_json(receipt_path, receipt)
         if fetched_now:
             time.sleep(sync_worker.REQUEST_INTERVAL_SECONDS)
@@ -63,12 +80,20 @@ def execute(server, request, receipt_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--server', required=True)
-    parser.add_argument('--request', type=Path, required=True)
-    parser.add_argument('--receipt', type=Path, required=True)
+    parser.add_argument('--request', type=Path)
+    parser.add_argument('--receipt', type=Path)
+    parser.add_argument('--prepare-context', type=Path)
+    parser.add_argument('--context-dir', type=Path)
+    parser.add_argument('--context-file', type=Path)
     args = parser.parse_args()
     try:
         watch_coordinator()
-        execute(args.server, json.loads(args.request.read_text()), args.receipt)
+        if args.prepare_context:
+            if not args.context_dir or args.request or args.receipt: parser.error('Invalid context preparation arguments')
+            prepare_context(json.loads(args.prepare_context.read_text()), args.context_dir)
+        else:
+            if not args.request or not args.receipt or not args.context_file: parser.error('Request, receipt and context file required')
+            execute(args.server, json.loads(args.request.read_text()), args.receipt, args.context_file)
         return 0
     except (OSError, ValueError, RuntimeError, requests.RequestException) as failure:
         print('Refresh item incomplete: ' + type(failure).__name__, flush=True)

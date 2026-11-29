@@ -31,27 +31,36 @@ public final class RefreshWorkRepository implements AutoCloseable {
     }
 
     public void plan(UUID runId, int limit, String server, Path workDir) {
+        plan(runId, limit, server, workDir, List.of(), workDir.resolve("spool"));
+    }
+
+    public void plan(UUID runId, int limit, String server, Path workDir, List<Long> selected, Path spool) {
+        String selection = CyclePlan.JSON.writeValueAsString(selected.stream().distinct().sorted().toList());
         transaction.executeWithoutResult(status -> {
             var existing = jdbc.queryForList("SELECT * FROM refresh_run WHERE run_id=?", runId);
             if (!existing.isEmpty()) {
                 var run = existing.get(0);
                 if (!Integer.valueOf(limit).equals(run.get("requested_limit"))
-                        || !server.equals(run.get("server_url")) || !workDir.toString().equals(run.get("work_dir")))
+                        || !server.equals(run.get("server_url")) || !workDir.toString().equals(run.get("work_dir"))
+                        || !selection.equals(run.get("selected_store_ids"))
+                        || !spool.toString().equals(run.get("spool_dir").equals("") ? workDir.resolve("spool").toString() : run.get("spool_dir")))
                     throw new IllegalArgumentException("Existing run parameters are immutable");
                 return;
             }
-            jdbc.update("INSERT INTO refresh_run(run_id, requested_limit, server_url, work_dir) VALUES(?,?,?,?)",
-                runId, limit, server, workDir.toString());
+            jdbc.update("INSERT INTO refresh_run(run_id, requested_limit, server_url, work_dir,selected_store_ids,spool_dir) VALUES(?,?,?,?,?,?)",
+                runId, limit, server, workDir.toString(),selection,spool.toString());
             var targets = jdbc.queryForList("""
                 SELECT s.id, s.store_id, s.external_id FROM store_sync_state s
                 WHERE s.state='ACTIVE' AND s.source='NAVER' AND s.external_id IS NOT NULL
                   AND s.refresh_run_id IS NULL
+                  AND (CAST(? AS jsonb)='[]'::jsonb OR s.store_id IN (SELECT value::bigint FROM jsonb_array_elements_text(CAST(? AS jsonb))))
                   AND s.next_due_at <= localtimestamp
                   AND (s.last_attempt_at IS NULL OR s.last_attempt_at < localtimestamp-interval '2 hours')
                   AND NOT EXISTS (SELECT 1 FROM refresh_run_item i WHERE i.sync_state_id=s.id AND i.outcome='PENDING')
                 ORDER BY s.next_due_at, s.id LIMIT ? FOR UPDATE OF s SKIP LOCKED
-                """, limit);
-            if (targets.isEmpty()) throw new IllegalStateException("No eligible targets; no empty successful run");
+                """, selection, selection, limit);
+            if (!selected.isEmpty() && targets.size() != selected.stream().distinct().count())
+                throw new IllegalStateException("Selected stores are not all eligible; no partial plan accepted");
             int ordinal = 0;
             for (var target : targets) {
                 jdbc.update("UPDATE store_sync_state SET refresh_run_id=? WHERE id=?", runId, target.get("id"));
@@ -126,6 +135,31 @@ public final class RefreshWorkRepository implements AutoCloseable {
             """, runId);
     }
 
+    public Map<String, Object> metrics(UUID runId) {
+        var metrics = new java.util.HashMap<String,Object>();
+        for (String key : List.of("attempted","changed","unchanged","partial","held","failed",
+                "auto_apply_applied","auto_apply_already_applied","auto_apply_held","auto_apply_failed","auto_apply_unknown")) metrics.put(key,0L);
+        for (String body : jdbc.queryForList("SELECT receipt::text FROM refresh_run_item WHERE run_id=? AND receipt IS NOT NULL",String.class,runId)) {
+            var receipt = CyclePlan.JSON.readTree(body);
+            String assessment=receipt.path("assessment").asText();
+            String key = assessment.equals("HELD") ? "held" : assessment.equals("PARTIAL") ? "partial"
+                : receipt.path("changed").asBoolean() ? "changed" : "unchanged";
+            metrics.put("attempted",(Long)metrics.get("attempted")+1);
+            metrics.put(key,(Long)metrics.get(key)+1);
+            for (var entry : Map.of("applied","applied","already_applied","alreadyApplied","held","held","failed","failed","unknown","unknown").entrySet()) {
+                String name="auto_apply_"+entry.getKey();
+                metrics.put(name,(Long)metrics.get(name)+receipt.path("automaticApply").path(entry.getValue()).asLong());
+            }
+        }
+        return metrics;
+    }
+
+    public List<Map<String, Object>> pendingTargets(UUID runId) {
+        return jdbc.query("SELECT store_id,external_id,capture_id FROM refresh_run_item WHERE run_id=? AND outcome='PENDING' ORDER BY ordinal",
+            (row,index) -> Map.<String,Object>of("storeId",row.getLong("store_id"),"source","NAVER", "externalId",row.getString("external_id"),
+                "observationId",row.getObject("capture_id",UUID.class).toString()),runId);
+    }
+
     public Map<String, Object> finish(UUID runId) {
         return transaction.execute(status -> {
             var counts = counts(runId);
@@ -140,7 +174,7 @@ public final class RefreshWorkRepository implements AutoCloseable {
         long planned = ((Number)counts.get("planned_count")).longValue();
         long terminal = ((Number)counts.get("ready")).longValue() + ((Number)counts.get("partial")).longValue()
             + ((Number)counts.get("held")).longValue();
-        if (planned <= 0 || planned != ((Number)counts.get("actual_count")).longValue()
+        if (planned < 0 || planned != ((Number)counts.get("actual_count")).longValue()
                 || planned != terminal || ((Number)counts.get("pending")).longValue() != 0)
             throw new IllegalStateException("Original worklist is incomplete: " + counts);
     }

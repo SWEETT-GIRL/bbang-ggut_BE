@@ -11,6 +11,22 @@ from batch_execution import WorkflowRun, metrics, outcome
 
 
 class FreshnessCycleTest(unittest.TestCase):
+    def test_start_cycle_cannot_abandon_reserved_refresh_work(self):
+        from unittest.mock import MagicMock
+        import local_db
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            root = cycle.select_cycle(state, 'refresh')
+            (root/'spring-refresh').mkdir(parents=True)
+            before = (state/'refresh/active.json').read_bytes()
+            connection = MagicMock()
+            connection.cursor.return_value.__enter__.return_value.fetchone.return_value = (2,)
+            with patch.object(local_db, 'connect', return_value=connection):
+                with self.assertRaisesRegex(ValueError, 'resume its original cycle'):
+                    cycle.start_cycle(state, ['refresh'], 'new', 'retry')
+            self.assertEqual((state/'refresh/active.json').read_bytes(),before)
+            self.assertFalse((state/'refresh/new').exists())
+
     def test_operator_transition_preserves_old_work_and_reason_and_new_cycle_is_not_repeated(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)

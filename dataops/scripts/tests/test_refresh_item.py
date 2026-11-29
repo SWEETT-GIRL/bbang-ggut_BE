@@ -11,6 +11,30 @@ from capture_spool import CaptureSpool
 
 
 class RefreshItemTest(unittest.TestCase):
+    def test_regular_collection_preserves_exhausted_recovery_budget(self):
+        from datetime import datetime, timezone
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'DATAOPS_CAPTURE_DIR': directory}):
+            spool = CaptureSpool()
+            old_id='00000000-0000-0000-0000-000000000002'
+            new_id='00000000-0000-0000-0000-000000000003'
+            old=spool.retain(old_id,dict(storeId=1,source='NAVER',externalId='2',observationId=old_id,attemptSeq=1,
+                observedAt=datetime.now(timezone.utc).isoformat(),payload={}),{},recovery=dict(originCaptureId=old_id,
+                startedAt=1,nextAttemptAt=2,attempts=3,status='EXPIRED',reasons=['VALUE_DRIFTED']))
+            held={'captureId':old_id,'assessment':'READY','automaticApply':{'held':1,'items':[{'status':'HELD','reason':'VALUE_DRIFTED'}]}}
+            spool.acknowledge(old,held)
+            request=dict(storeId=1,source='NAVER',externalId='2',observationId=new_id,attemptSeq=2)
+            with patch.object(refresh_item.sync_worker,'safe_server'), patch.object(refresh_item.time,'sleep'), \
+                 patch.object(refresh_item.sync_worker,'fetch_place',return_value=refresh_item.sync_worker.FetchResult({},False,'SUCCESS')), \
+                 patch.object(refresh_item.sync_worker,'submit_retained',return_value={**held,'captureId':new_id}):
+                refresh_item.prepare_context([request],Path(directory)/'context')
+                with patch.object(refresh_item.HoldRecovery, '__init__', autospec=True, side_effect=lambda instance, spool, now, scan: (
+                        setattr(instance,'spool',spool),setattr(instance,'latest',{}))[-1]) as initialize:
+                    refresh_item.execute('http://localhost',request,Path(directory)/'receipt.txt',Path(directory)/'context'/f'{new_id}.json')
+                    self.assertFalse(initialize.call_args.kwargs['scan'])
+            recovery=spool.read(spool.path(new_id))['recovery']
+            self.assertEqual((recovery['originCaptureId'],recovery['attempts'],recovery['startedAt']), (old_id,3,1))
+            self.assertEqual(recovery['status'],'EXPIRED')
+
     def test_replay_preserves_capture_without_refetch_after_lost_ack(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'DATAOPS_CAPTURE_DIR': directory}):
             request = dict(storeId=1, source='NAVER', externalId='2', observationId='00000000-0000-0000-0000-000000000001', attemptSeq=3)
