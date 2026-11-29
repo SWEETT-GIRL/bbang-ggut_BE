@@ -1,0 +1,151 @@
+package sweetgirl.dataops.refresh;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** V1 is deliberately sequential. The owning DB session fences all worklist writes. */
+public final class RefreshWorkRepository implements AutoCloseable {
+    private final Connection connection;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaction;
+
+    public RefreshWorkRepository(Connection connection) throws SQLException {
+        this.connection = connection;
+        var source = new SingleConnectionDataSource(connection, true);
+        jdbc = new JdbcTemplate(source);
+        transaction = new TransactionTemplate(new JdbcTransactionManager(source));
+        // Two-int advisory namespace is separate from the serving barrier's bigint keys.
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT pg_try_advisory_lock(1072, 1)", Boolean.class))) {
+            connection.close();
+            throw new IllegalStateException("Another refresh coordinator owns the database");
+        }
+    }
+
+    public void plan(UUID runId, int limit, String server, Path workDir) {
+        transaction.executeWithoutResult(status -> {
+            var existing = jdbc.queryForList("SELECT * FROM refresh_run WHERE run_id=?", runId);
+            if (!existing.isEmpty()) {
+                var run = existing.get(0);
+                if (!Integer.valueOf(limit).equals(run.get("requested_limit"))
+                        || !server.equals(run.get("server_url")) || !workDir.toString().equals(run.get("work_dir")))
+                    throw new IllegalArgumentException("Existing run parameters are immutable");
+                return;
+            }
+            jdbc.update("INSERT INTO refresh_run(run_id, requested_limit, server_url, work_dir) VALUES(?,?,?,?)",
+                runId, limit, server, workDir.toString());
+            var targets = jdbc.queryForList("""
+                SELECT s.id, s.store_id, s.external_id FROM store_sync_state s
+                WHERE s.state='ACTIVE' AND s.source='NAVER' AND s.external_id IS NOT NULL
+                  AND s.refresh_run_id IS NULL
+                  AND s.next_due_at <= localtimestamp
+                  AND (s.last_attempt_at IS NULL OR s.last_attempt_at < localtimestamp-interval '2 hours')
+                  AND NOT EXISTS (SELECT 1 FROM refresh_run_item i WHERE i.sync_state_id=s.id AND i.outcome='PENDING')
+                ORDER BY s.next_due_at, s.id LIMIT ? FOR UPDATE OF s SKIP LOCKED
+                """, limit);
+            if (targets.isEmpty()) throw new IllegalStateException("No eligible targets; no empty successful run");
+            int ordinal = 0;
+            for (var target : targets) {
+                jdbc.update("UPDATE store_sync_state SET refresh_run_id=? WHERE id=?", runId, target.get("id"));
+                jdbc.update("""
+                    INSERT INTO refresh_run_item(run_id,ordinal,sync_state_id,store_id,external_id,capture_id)
+                    VALUES(?,?,?,?,?,?)
+                    """, runId, ++ordinal, target.get("id"), target.get("store_id"), target.get("external_id"), UUID.randomUUID());
+            }
+            jdbc.update("UPDATE refresh_run SET planned_count=? WHERE run_id=?", ordinal, runId);
+        });
+    }
+
+    public Optional<Work> next(UUID runId) {
+        return transaction.execute(status -> {
+            var pending = jdbc.queryForList("""
+                SELECT * FROM refresh_run_item WHERE run_id=? AND outcome='PENDING' ORDER BY ordinal LIMIT 5
+                """, runId);
+            if (pending.isEmpty()) return Optional.empty();
+            for (var item : pending) {
+                if (pending.get(0).get("attempt_seq") != null) break;
+                if (item.get("attempt_seq") != null) continue;
+                Long sequence = jdbc.queryForObject("""
+                    UPDATE store_sync_state SET attempt_seq=attempt_seq+1, claim_token=?,
+                        last_attempt_at=localtimestamp, claimed_at=localtimestamp
+                    WHERE id=? AND source='NAVER' AND external_id=? AND state='ACTIVE' AND refresh_run_id=? RETURNING attempt_seq
+                    """, Long.class, runId, item.get("sync_state_id"), item.get("external_id"), runId);
+                jdbc.update("UPDATE refresh_run_item SET attempt_seq=? WHERE run_id=? AND ordinal=?",
+                    sequence, runId, item.get("ordinal"));
+            }
+            var first = pending.get(0);
+            return Optional.of(jdbc.queryForObject("""
+                SELECT i.* FROM refresh_run_item i JOIN store_sync_state s ON s.id=i.sync_state_id
+                WHERE i.run_id=? AND i.ordinal=? AND s.external_id=i.external_id AND s.state='ACTIVE'
+                  AND s.attempt_seq=i.attempt_seq AND s.claim_token=i.run_id AND s.refresh_run_id=i.run_id
+                """, (row, index) -> new Work(row.getInt("ordinal"), row.getLong("store_id"),
+                    row.getString("external_id"), row.getObject("capture_id", UUID.class), row.getLong("attempt_seq")),
+                runId, first.get("ordinal")));
+        });
+    }
+
+    public void complete(UUID runId, Work work, String outcome, String receipt) {
+        if (!List.of("READY", "PARTIAL", "HELD").contains(outcome)) throw new IllegalArgumentException("Invalid outcome");
+        transaction.executeWithoutResult(status -> {
+        int changed = jdbc.update("""
+            UPDATE refresh_run_item i SET outcome=?, receipt=CAST(? AS jsonb), completed_at=now()
+            FROM store_sync_state s WHERE i.run_id=? AND i.ordinal=? AND i.capture_id=? AND i.outcome='PENDING'
+              AND s.id=i.sync_state_id AND s.attempt_seq=i.attempt_seq AND s.claim_token=i.run_id
+              AND s.external_id=i.external_id AND s.state='ACTIVE'
+              AND s.refresh_run_id=i.run_id
+            """, outcome, receipt, runId, work.ordinal(), work.captureId());
+        if (changed != 1) throw new IllegalStateException("Lost work ownership; refusing completion");
+        jdbc.update("UPDATE store_sync_state SET refresh_run_id=NULL WHERE store_id=? AND source='NAVER' AND refresh_run_id=?",
+            work.storeId(), runId);
+        });
+    }
+
+    public void requireRetainedEvidence(Work work, Path spool) {
+        if (!java.nio.file.Files.exists(spool.resolve(work.captureId() + ".json"))
+                && jdbc.queryForObject("SELECT count(*) FROM response_capture WHERE capture_id=?", Long.class,
+                    work.captureId().toString()) > 0)
+            throw new IllegalStateException("Server capture exists but local evidence is missing; refusing refetch");
+    }
+
+    public Map<String, Object> counts(UUID runId) {
+        return jdbc.queryForMap("""
+            SELECT r.planned_count, count(i.ordinal) AS actual_count,
+                count(*) FILTER (WHERE outcome='PENDING') AS pending,
+                count(*) FILTER (WHERE outcome='READY') AS ready,
+                count(*) FILTER (WHERE outcome='PARTIAL') AS partial,
+                count(*) FILTER (WHERE outcome='HELD') AS held
+            FROM refresh_run r LEFT JOIN refresh_run_item i ON i.run_id=r.run_id WHERE r.run_id=? GROUP BY r.planned_count
+            """, runId);
+    }
+
+    public Map<String, Object> finish(UUID runId) {
+        return transaction.execute(status -> {
+            var counts = counts(runId);
+            requireComplete(counts);
+            jdbc.update("UPDATE refresh_run SET status=?, completed_at=now() WHERE run_id=?",
+                ((Number)counts.get("held")).longValue() > 0 ? "COMPLETED_WITH_HOLDS" : "COMPLETED", runId);
+            return counts;
+        });
+    }
+
+    static void requireComplete(Map<String, Object> counts) {
+        long planned = ((Number)counts.get("planned_count")).longValue();
+        long terminal = ((Number)counts.get("ready")).longValue() + ((Number)counts.get("partial")).longValue()
+            + ((Number)counts.get("held")).longValue();
+        if (planned <= 0 || planned != ((Number)counts.get("actual_count")).longValue()
+                || planned != terminal || ((Number)counts.get("pending")).longValue() != 0)
+            throw new IllegalStateException("Original worklist is incomplete: " + counts);
+    }
+
+    @Override public void close() throws SQLException { connection.close(); }
+
+    public record Work(int ordinal, long storeId, String externalId, UUID captureId, long attemptSeq) {}
+}

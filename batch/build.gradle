@@ -6,6 +6,7 @@ plugins {
 
 dependencies {
     implementation project(':core')
+    implementation 'org.springframework.batch:spring-batch-core'
 
     // dataops 판정 서버의 Swagger(사람이 제안·스냅샷을 볼 때). 운영 프로필에선 끈다
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.4'

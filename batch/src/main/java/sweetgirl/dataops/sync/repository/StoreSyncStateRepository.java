@@ -33,9 +33,11 @@ public interface StoreSyncStateRepository extends JpaRepository<StoreSyncState, 
 		+ "SET last_attempt_at = :now, claimed_at = :now, claim_token = :token, attempt_seq = target.attempt_seq + 1 "
 		+ "FROM (SELECT id FROM store_sync_state "
 		+ "      WHERE state = :#{#state.name()} AND next_due_at <= :now "
+		+ "        AND refresh_run_id IS NULL "
 		+ "        AND (last_attempt_at IS NULL OR last_attempt_at < :leaseExpiry) "
+		+ "        AND NOT EXISTS (SELECT 1 FROM refresh_run_item r WHERE r.sync_state_id=store_sync_state.id AND r.outcome='PENDING') "
 		+ "      ORDER BY next_due_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED) picked "
-		+ "WHERE target.id = picked.id", nativeQuery = true)
+		+ "WHERE target.id = picked.id AND target.refresh_run_id IS NULL", nativeQuery = true)
 	int claimDue(@Param("state") SyncStateStatus state, @Param("now") LocalDateTime now,
 			@Param("leaseExpiry") LocalDateTime leaseExpiry, @Param("limit") int limit,
 			@Param("token") java.util.UUID token);
@@ -46,9 +48,11 @@ public interface StoreSyncStateRepository extends JpaRepository<StoreSyncState, 
 		+ "SET last_attempt_at = :now, claimed_at = :now, claim_token = :token, attempt_seq = target.attempt_seq + 1 "
 		+ "FROM (SELECT id FROM store_sync_state "
 		+ "      WHERE state = 'ACTIVE' AND source = 'NAVER' AND store_id IN (:storeIds) AND next_due_at <= :now "
+		+ "        AND refresh_run_id IS NULL "
 		+ "        AND (last_attempt_at IS NULL OR last_attempt_at < :leaseExpiry) "
+		+ "        AND NOT EXISTS (SELECT 1 FROM refresh_run_item r WHERE r.sync_state_id=store_sync_state.id AND r.outcome='PENDING') "
 		+ "      ORDER BY next_due_at ASC LIMIT :limit FOR UPDATE SKIP LOCKED) picked "
-		+ "WHERE target.id = picked.id", nativeQuery = true)
+		+ "WHERE target.id = picked.id AND target.refresh_run_id IS NULL", nativeQuery = true)
 	int claimSelectedDue(@Param("storeIds") List<Long> storeIds, @Param("now") LocalDateTime now,
 			@Param("leaseExpiry") LocalDateTime leaseExpiry, @Param("limit") int limit,
 			@Param("token") java.util.UUID token);

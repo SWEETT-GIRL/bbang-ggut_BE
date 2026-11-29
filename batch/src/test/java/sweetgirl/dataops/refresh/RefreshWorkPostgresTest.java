@@ -1,0 +1,134 @@
+package sweetgirl.dataops.refresh;
+
+import static org.assertj.core.api.Assertions.*;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import sweetgirl.dataops.sync.repository.StoreSyncStateRepository;
+
+@EnabledIfEnvironmentVariable(named="DATAOPS_REFRESH_TEST_URL", matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/[a-z0-9_]+")
+class RefreshWorkPostgresTest {
+    private JdbcTemplate admin;
+    private JdbcTemplate jdbc;
+    private DriverManagerDataSource source;
+    private String schema;
+    private final UUID runId = UUID.randomUUID();
+    private final Path workDir = Path.of("/local-only/refresh-test");
+
+    @BeforeEach void setup() {
+        String url = System.getenv("DATAOPS_REFRESH_TEST_URL");
+        String password = System.getenv("DATAOPS_REFRESH_TEST_PASSWORD");
+        admin = new JdbcTemplate(new DriverManagerDataSource(url, "postgres", password));
+        schema = "refresh_test_" + UUID.randomUUID().toString().replace("-", "");
+        admin.execute("CREATE SCHEMA " + schema);
+        source = new DriverManagerDataSource(url + "?currentSchema=" + schema, "postgres", password);
+        jdbc = new JdbcTemplate(source);
+        jdbc.execute("""
+            CREATE TABLE store_sync_state(id bigint PRIMARY KEY, store_id bigint,source text,state text,
+            external_id text,next_due_at timestamp,last_attempt_at timestamp,claimed_at timestamp,
+            claim_token uuid,attempt_seq bigint NOT NULL DEFAULT 0)
+            """);
+        jdbc.execute("CREATE TABLE response_capture(capture_id text PRIMARY KEY)");
+        new ResourceDatabasePopulator(new ClassPathResource("db/dataops-migration/V20261129010000__refresh_batch_execution.sql")).execute(source);
+        jdbc.execute("INSERT INTO store_sync_state(id,store_id,source,state,external_id,next_due_at) SELECT n,n,'NAVER','ACTIVE',n::text,localtimestamp-interval '1 day' FROM generate_series(1,21) n");
+    }
+    @AfterEach void cleanup() { if (schema != null) admin.execute("DROP SCHEMA " + schema + " CASCADE"); }
+
+    @Test void released_session_resumes_original_claims_without_waiting_two_hours() throws Exception {
+        RefreshWorkRepository.Work stopped;
+        try (var work = new RefreshWorkRepository(source.getConnection())) {
+            work.plan(runId,20,"http://localhost:1",workDir);
+            for (int n=1;n<=7;n++) {
+                var item=work.next(runId).orElseThrow(); assertThat(item.storeId()).isEqualTo(n);
+                work.complete(runId,item,"READY","{}");
+            }
+            stopped=work.next(runId).orElseThrow();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM store_sync_state WHERE attempt_seq=1",Long.class)).isEqualTo(10);
+            assertThatThrownBy(() -> work.finish(runId)).isInstanceOf(IllegalStateException.class);
+        }
+        try (var work = new RefreshWorkRepository(source.getConnection())) {
+            work.plan(runId,20,"http://localhost:1",workDir);
+            assertThat(work.next(runId).orElseThrow()).isEqualTo(stopped);
+            for (int n=8;n<=20;n++) {
+                var item=work.next(runId).orElseThrow();
+                assertThat(item.storeId()).isEqualTo(n); assertThat(item.attemptSeq()).isEqualTo(1);
+                work.complete(runId,item,n>18 ? "HELD" : n>16 ? "PARTIAL" : "READY","{}");
+            }
+            assertThat(work.finish(runId)).containsEntry("pending",0L).containsEntry("held",2L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM store_sync_state WHERE refresh_run_id IS NOT NULL",Long.class)).isZero();
+        }
+    }
+
+    @Test void concurrent_coordinator_and_changed_parameters_are_rejected() throws Exception {
+        try (var work = new RefreshWorkRepository(source.getConnection())) {
+            work.plan(runId,20,"http://localhost:1",workDir);
+            assertThatThrownBy(() -> new RefreshWorkRepository(source.getConnection())).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> work.plan(runId,19,"http://localhost:1",workDir)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> work.plan(runId,20,"http://localhost:2",workDir)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> work.plan(runId,20,"http://localhost:1",Path.of("/different"))).isInstanceOf(IllegalArgumentException.class);
+            work.plan(UUID.randomUUID(),1,"http://localhost:1",workDir);
+            assertThatThrownBy(() -> work.plan(UUID.randomUUID(),20,"http://localhost:1",workDir)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test void legacy_cannot_claim_unfetched_reserved_rows_even_after_lease_expiry() throws Exception {
+        try (var work = new RefreshWorkRepository(source.getConnection())) {
+            work.plan(runId,20,"http://localhost:1",workDir); work.next(runId);
+            jdbc.execute("UPDATE store_sync_state SET last_attempt_at=localtimestamp-interval '3 hours'");
+            String query = StoreSyncStateRepository.class.getMethod("claimSelectedDue",List.class,LocalDateTime.class,
+                LocalDateTime.class,int.class,UUID.class).getAnnotation(Query.class).value();
+            int claimed=new NamedParameterJdbcTemplate(source).update(query,Map.of("storeIds",List.of(1L,6L,9L,21L),
+                "now",LocalDateTime.now(),"leaseExpiry",LocalDateTime.now().minusHours(2),"limit",5,"token",UUID.randomUUID()));
+            assertThat(claimed).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT attempt_seq FROM store_sync_state WHERE id=9",Long.class)).isZero();
+        }
+    }
+
+    @Test void lost_generation_and_missing_retained_evidence_do_not_complete() throws Exception {
+        try (var work=new RefreshWorkRepository(source.getConnection())) {
+            work.plan(runId,20,"http://localhost:1",workDir);
+            var item=work.next(runId).orElseThrow();
+            jdbc.update("INSERT INTO response_capture VALUES(?)",item.captureId().toString());
+            assertThatThrownBy(() -> work.requireRetainedEvidence(item,workDir)).isInstanceOf(IllegalStateException.class);
+            jdbc.update("UPDATE store_sync_state SET attempt_seq=attempt_seq+1 WHERE store_id=?",item.storeId());
+            assertThatThrownBy(() -> work.complete(runId,item,"READY","{}")).isInstanceOf(IllegalStateException.class);
+            assertThat(work.counts(runId)).containsEntry("pending",20L);
+        }
+    }
+
+    @Test void legacy_statement_started_before_reservation_commit_cannot_steal_the_row() throws Exception {
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var gate = source.getConnection(); var work = new RefreshWorkRepository(source.getConnection())) {
+            try (var statement=gate.createStatement()) { statement.execute("SELECT pg_advisory_lock(1072,2)"); }
+            String query = StoreSyncStateRepository.class.getMethod("claimSelectedDue",List.class,LocalDateTime.class,
+                LocalDateTime.class,int.class,UUID.class).getAnnotation(Query.class).value();
+            String gated = "WITH gate AS MATERIALIZED (SELECT pg_advisory_xact_lock(1072,2)) "
+                + query.replace("WHERE state = 'ACTIVE'", "WHERE (SELECT count(*) FROM gate)=1 AND state = 'ACTIVE'");
+            var future = executor.submit(() -> new NamedParameterJdbcTemplate(source).update(gated,
+                Map.of("storeIds",List.of(1L),"now",LocalDateTime.now(),"leaseExpiry",LocalDateTime.now().minusHours(2),
+                    "limit",1,"token",UUID.randomUUID())));
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND classid=1072 AND objid=2 AND NOT granted",Long.class)==0) {
+                if (System.nanoTime()>deadline) throw new AssertionError("Legacy statement did not reach the snapshot gate");
+                Thread.sleep(10);
+            }
+            work.plan(runId,20,"http://localhost:1",workDir);
+            try (var statement=gate.createStatement()) { statement.execute("SELECT pg_advisory_unlock(1072,2)"); }
+            assertThat(future.get(5,java.util.concurrent.TimeUnit.SECONDS)).isZero();
+            assertThat(jdbc.queryForObject("SELECT attempt_seq FROM store_sync_state WHERE id=1",Long.class)).isZero();
+            assertThat(work.next(runId).orElseThrow().attemptSeq()).isEqualTo(1);
+        } finally { executor.shutdownNow(); }
+    }
+}
