@@ -143,9 +143,10 @@ jobs:
 
           oauth2.front-redirect-uri=bbanggut://permission-location
 
-          # 월간 초안만 자동 생성. 발행·푸시는 어드민 검토 후 승인한다.
+          # 월간 초안 자동 생성. 자동 승인을 켜지 않으면 발행·푸시는 어드민 검토 후 승인한다.
           monthly-report.auto-preparation.enabled=${{ vars.STAGING_MONTHLY_REPORT_AUTO_PREPARATION || 'false' }}
           monthly-report.auto-preparation.asset-version=${{ vars.STAGING_MONTHLY_REPORT_ASSET_VERSION || '' }}
+          monthly-report.auto-approval.enabled=${{ vars.STAGING_MONTHLY_REPORT_AUTO_APPROVAL || 'false' }}
 
           spring.jpa.hibernate.ddl-auto=validate
           spring.jpa.show-sql=false
