@@ -121,6 +121,11 @@ public class AdminMonthlyReportController {
 			.body(ApiResponse.ok(reportCommandService.approveReportPublication(month, id, request.pushAt())));
 	}
 
+	@PostMapping("/{month}/runs/{id}/hold")
+	public ApiResponse<MonthlyReportRunResponse> holdAutoApproval(@PathVariable String month, @PathVariable UUID id) {
+		return ApiResponse.ok(reportCommandService.holdAutoApproval(month, id));
+	}
+
 	@PostMapping("/{month}/runs/{id}/retry")
 	public ResponseEntity<ApiResponse<MonthlyReportRunResponse>> retryReportRun(@PathVariable String month,
 			@PathVariable UUID id) {

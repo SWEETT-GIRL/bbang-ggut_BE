@@ -44,9 +44,21 @@ public class MonthlyReportRun {
 	private Instant createdAt;
 	@Column(name = "error_code", length = 100)
 	private String errorCode;
+	@Column(name = "auto_approval_held_at")
+	private Instant autoApprovalHeldAt;
+	@Enumerated(EnumType.STRING)
+	@Column(name = "auto_approval_hold_reason", length = 40)
+	private HoldReason autoApprovalHoldReason;
+	@Column(name = "review_notified_at")
+	private Instant reviewNotifiedAt;
 
 	public enum State {
 		PREPARING, REVIEW, PUBLISHING, COMPLETE, BLOCKED
+	}
+
+	/** 자동 승인을 하지 않는 이유. ADMIN 은 사람이 막은 것이고, 나머지는 조건이 어긋나 시스템이 포기한 것이다. */
+	public enum HoldReason {
+		ADMIN, FAILED_DRAFTS, BLOCKED
 	}
 
 	public static MonthlyReportRun create(String month, String version) {
@@ -90,5 +102,22 @@ public class MonthlyReportRun {
 	public void retry(boolean publishing) {
 		errorCode = null;
 		state = publishing ? State.PUBLISHING : State.PREPARING;
+	}
+
+	public boolean isAutoApprovalHeld() {
+		return autoApprovalHeldAt != null;
+	}
+
+	/** 한 번 보류하면 풀지 않는다 — 그 뒤로는 수동 승인으로만 발행한다. 먼저 남은 이유를 유지한다. */
+	public void holdAutoApproval(HoldReason reason, Instant at) {
+		if (isAutoApprovalHeld()) {
+			return;
+		}
+		autoApprovalHeldAt = at;
+		autoApprovalHoldReason = reason;
+	}
+
+	public void markReviewNotified(Instant at) {
+		reviewNotifiedAt = at;
 	}
 }

@@ -80,6 +80,17 @@ public class MonthlyReportAdminCommandService {
 		return MonthlyReportRunResponse.from(run);
 	}
 
+	/** 자동 승인을 막는다. 이미 발행이 시작된 작업은 막을 수 없다. 여러 번 눌러도 결과가 같다. */
+	@Transactional
+	public MonthlyReportRunResponse holdAutoApproval(String month, UUID id) {
+		MonthlyReportRun run = lockReportRun(month, id);
+		if (run.getState() == MonthlyReportRun.State.PUBLISHING || run.getState() == MonthlyReportRun.State.COMPLETE) {
+			throw createRunConflictException();
+		}
+		run.holdAutoApproval(MonthlyReportRun.HoldReason.ADMIN, Instant.now());
+		return MonthlyReportRunResponse.from(run);
+	}
+
 	@Transactional
 	public MonthlyReportRunResponse retryReportRun(String month, UUID id) {
 		MonthlyReportRun run = lockReportRun(month, id);
