@@ -12,6 +12,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
+import sweetgirl.dataops.sync.dto.response.SeedResultResponse;
+import sweetgirl.dataops.sync.entity.StoreSyncState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,7 @@ class SyncSeedPostgresTest {
 	private String schema;
 	private SyncSeedService seed;
 	private StoreObservationBarrier barrier;
-	private final AtomicReference<Runnable> afterWrite = new AtomicReference<>(() -> {});
+	private final AtomicReference<LongConsumer> afterWrite = new AtomicReference<>(storeId -> {});
 
 	@BeforeEach
 	@SuppressWarnings("unchecked")
@@ -50,44 +53,56 @@ class SyncSeedPostgresTest {
 		admin.execute("CREATE SCHEMA " + schema);
 		DriverManagerDataSource source = new DriverManagerDataSource(base + "?currentSchema=" + schema, "postgres", "");
 		jdbc = new JdbcTemplate(source);
-		jdbc.execute("CREATE TABLE seed_state(store_id bigint)");
-		jdbc.execute("CREATE TABLE store_field_provenance(store_id bigint, field text, source text)");
+		jdbc.execute("CREATE TABLE seed_state(store_id bigint PRIMARY KEY)");
+		jdbc.execute("CREATE TABLE store_field_provenance(store_id bigint, field text, source text, PRIMARY KEY(store_id,field))");
 		barrier = new StoreObservationBarrier(source, source);
 		ServingReader reader = mock(ServingReader.class);
-		when(reader.findActiveMatchedStores()).thenReturn(List.of(new MatchedStore(1L, "123")));
-		when(reader.findUserContributedMenus()).thenReturn(List.of(new UserContributedMenu(1L, 100L)));
+		when(reader.findActiveMatchedStores()).thenReturn(List.of(new MatchedStore(1L, "123"), new MatchedStore(2L, "456")));
+		when(reader.findUserContributedMenus()).thenReturn(List.of(new UserContributedMenu(1L, 100L), new UserContributedMenu(2L, 200L)));
 		ObjectProvider<ServingReader> readers = mock(ObjectProvider.class);
 		when(readers.getIfAvailable()).thenReturn(reader);
 		StoreSyncStateRepository states = mock(StoreSyncStateRepository.class);
-		when(states.findStoreIdsBySource(any())).thenReturn(List.of());
-		when(states.saveAll(any())).thenAnswer(call -> { jdbc.update("INSERT INTO seed_state VALUES(1)"); return List.of(); });
+		when(states.findStoreIdsBySource(any())).thenAnswer(call -> jdbc.queryForList("SELECT store_id FROM seed_state", Long.class));
+		when(states.saveAll(any())).thenAnswer(call -> {
+			for (StoreSyncState state : call.<Iterable<StoreSyncState>>getArgument(0)) jdbc.update("INSERT INTO seed_state VALUES(?)", state.getStoreId());
+			return List.of();
+		});
 		StoreFieldProvenanceRepository provenances = mock(StoreFieldProvenanceRepository.class);
 		when(provenances.saveAll(any())).thenAnswer(call -> {
 			for (StoreFieldProvenance provenance : call.<Iterable<StoreFieldProvenance>>getArgument(0))
-				jdbc.update("INSERT INTO store_field_provenance VALUES(?,?,?)", provenance.getStoreId(), provenance.getField(), provenance.getSource().name());
-			afterWrite.get().run();
+				jdbc.update("INSERT INTO store_field_provenance VALUES(?,?,?) ON CONFLICT(store_id,field) DO UPDATE SET source=excluded.source", provenance.getStoreId(), provenance.getField(), provenance.getSource().name());
+			afterWrite.get().accept(call.<List<StoreFieldProvenance>>getArgument(0).get(0).getStoreId());
 			return List.of();
 		});
-		ProxyFactory proxy = new ProxyFactory(new SyncSeedService(readers, states, provenances, barrier));
+		ProxyFactory commandProxy = new ProxyFactory(new SyncSeedCommandService(states, provenances, barrier));
+		commandProxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(source), new AnnotationTransactionAttributeSource()));
+		ProxyFactory proxy = new ProxyFactory(new SyncSeedService(readers, (SyncSeedCommandService)commandProxy.getProxy()));
 		proxy.addAdvice(new TransactionInterceptor(new DataSourceTransactionManager(source), new AnnotationTransactionAttributeSource()));
 		seed = (SyncSeedService)proxy.getProxy();
 	}
 
 	@AfterEach void cleanup() { if (admin != null && schema != null) admin.execute("DROP SCHEMA " + schema + " CASCADE"); }
 
-	@Test void approval_in_progress_rolls_back_seed_and_user_backfill() {
+	@Test void one_busy_store_is_deferred_without_rolling_back_other_stores() {
 		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(1L)) {
 			scope.assertHeld();
-			assertThatThrownBy(seed::seed).isInstanceOf(CannotAcquireLockException.class);
-			assertThat(jdbc.queryForObject("SELECT count(*) FROM seed_state", Integer.class)).isZero();
-			assertThat(jdbc.queryForObject("SELECT count(*) FROM store_field_provenance", Integer.class)).isZero();
+			SeedResultResponse result = seed.seed();
+			assertThat(result.created()).isEqualTo(2);
+			assertThat(result.provenanceDeferredStores()).isEqualTo(1);
+			assertThat(result.provenanceBackfilled()).isEqualTo(1);
+			assertThat(jdbc.queryForObject("SELECT count(*) FROM seed_state", Integer.class)).isEqualTo(2);
+			assertThat(jdbc.queryForList("SELECT store_id FROM store_field_provenance", Long.class)).containsExactly(2L);
 		}
-		assertThat(seed.seed().provenanceBackfilled()).isEqualTo(1);
+		SeedResultResponse retried = seed.seed();
+		assertThat(retried.created()).isZero();
+		assertThat(retried.provenanceDeferredStores()).isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM store_field_provenance", Integer.class)).isEqualTo(2);
 	}
 
-	@Test void user_backfill_holds_the_barrier_until_commit() throws Exception {
+	@Test void each_store_commits_and_releases_its_lock_before_the_next_store() throws Exception {
 		CountDownLatch written = new CountDownLatch(1), commit = new CountDownLatch(1);
-		afterWrite.set(() -> {
+		afterWrite.set(storeId -> {
+			if (storeId != 2L) return;
 			written.countDown();
 			try { assertThat(commit.await(10, TimeUnit.SECONDS)).isTrue(); }
 			catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException(interrupted); }
@@ -96,21 +111,26 @@ class SyncSeedPostgresTest {
 		try {
 			Future<?> result = executor.submit(seed::seed);
 			assertThat(written.await(10, TimeUnit.SECONDS)).isTrue();
-			assertThat(jdbc.queryForObject("SELECT count(*) FROM store_field_provenance", Integer.class)).isZero();
-			assertThatThrownBy(() -> barrier.lockApproval(1L)).isInstanceOf(CannotAcquireLockException.class);
+			assertThat(jdbc.queryForList("SELECT store_id FROM store_field_provenance", Long.class)).containsExactly(1L);
+			try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(1L)) { scope.assertHeld(); }
+			assertThatThrownBy(() -> barrier.lockApproval(2L)).isInstanceOf(CannotAcquireLockException.class);
 			commit.countDown();
 			result.get(10, TimeUnit.SECONDS);
-			try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(1L)) {
+			try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(2L)) {
 				scope.assertHeld();
-				assertThat(jdbc.queryForObject("SELECT source FROM store_field_provenance", String.class)).isEqualTo("USER");
+				assertThat(jdbc.queryForObject("SELECT source FROM store_field_provenance WHERE store_id=2", String.class)).isEqualTo("USER");
 			}
 		} finally { commit.countDown(); executor.shutdownNow(); }
 	}
 
-	@Test void failed_seed_rolls_back_provenance_and_releases_the_barrier() {
-		afterWrite.set(() -> { throw new IllegalStateException("seed interrupted"); });
+	@Test void failed_store_rolls_back_only_its_work_and_can_be_retried() {
+		afterWrite.set(storeId -> { if (storeId == 2L) throw new IllegalStateException("seed interrupted"); });
 		assertThatThrownBy(seed::seed).hasMessage("seed interrupted");
-		assertThat(jdbc.queryForObject("SELECT count(*) FROM store_field_provenance", Integer.class)).isZero();
-		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(1L)) { scope.assertHeld(); }
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM seed_state", Integer.class)).isEqualTo(2);
+		assertThat(jdbc.queryForList("SELECT store_id FROM store_field_provenance", Long.class)).containsExactly(1L);
+		try (StoreObservationBarrier.ApprovalScope scope = barrier.lockApproval(2L)) { scope.assertHeld(); }
+		afterWrite.set(storeId -> {});
+		assertThat(seed.seed().provenanceDeferredStores()).isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM store_field_provenance", Integer.class)).isEqualTo(2);
 	}
 }

@@ -4,5 +4,6 @@ public record SeedResultResponse(
 		long matchedStores,
 		long created,
 		long skipped,
-		long provenanceBackfilled) {
+		long provenanceBackfilled,
+		long provenanceDeferredStores) {
 }

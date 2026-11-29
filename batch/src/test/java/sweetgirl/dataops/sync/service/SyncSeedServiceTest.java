@@ -5,96 +5,55 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.*;
 
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
-
-import sweetgirl.dataops.reconcile.entity.StoreFieldProvenance;
-import sweetgirl.dataops.reconcile.enums.ProvenanceSource;
-import sweetgirl.dataops.reconcile.repository.StoreFieldProvenanceRepository;
+import org.springframework.dao.CannotAcquireLockException;
 import sweetgirl.dataops.serving.client.ServingReader;
 import sweetgirl.dataops.serving.dto.MatchedStore;
 import sweetgirl.dataops.serving.dto.UserContributedMenu;
 import sweetgirl.dataops.serving.exception.ServingException;
-import sweetgirl.dataops.snapshot.concurrency.StoreObservationBarrier;
 import sweetgirl.dataops.sync.dto.response.SeedResultResponse;
-import sweetgirl.dataops.sync.entity.StoreSyncState;
-import sweetgirl.dataops.sync.enums.SyncSource;
-import sweetgirl.dataops.sync.repository.StoreSyncStateRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SyncSeedServiceTest {
+	@Mock private ObjectProvider<ServingReader> servingReaderProvider;
+	@Mock private ServingReader reader;
+	@Mock private SyncSeedCommandService commands;
+	@InjectMocks private SyncSeedService service;
 
-	@Mock
-	private ObjectProvider<ServingReader> servingReaderProvider;
-	@Mock
-	private ServingReader servingReader;
-	@Mock
-	private StoreSyncStateRepository storeSyncStateRepository;
-	@Mock
-	private StoreFieldProvenanceRepository storeFieldProvenanceRepository;
-	@Mock
-	private StoreObservationBarrier observationBarrier;
-
-	@InjectMocks
-	private SyncSeedService syncSeedService;
-
-	@Test
-	void seed_운영_DB_미설정이면_예외를_던진다() {
-		given(servingReaderProvider.getIfAvailable()).willReturn(null);
-
-		assertThatThrownBy(() -> syncSeedService.seed()).isInstanceOf(ServingException.class);
+	@Test void missing_reader_fails_before_seeding() {
+		assertThatThrownBy(service::seed).isInstanceOf(ServingException.class);
+		then(commands).shouldHaveNoInteractions();
 	}
 
-	@Test
-	void seed_기존_sync_state_가_없는_가게만_생성한다_멱등() {
-		given(servingReaderProvider.getIfAvailable()).willReturn(servingReader);
-		given(servingReader.findActiveMatchedStores()).willReturn(List.of(
-			new MatchedStore(1L, "naver-1"),
-			new MatchedStore(2L, "naver-2"),
-			new MatchedStore(3L, "naver-3")));
-		given(storeSyncStateRepository.findStoreIdsBySource(SyncSource.NAVER))
-			.willReturn(List.of(2L));
-		given(servingReader.findUserContributedMenus()).willReturn(List.of());
-
-		SeedResultResponse result = syncSeedService.seed();
-
-		assertThat(result.matchedStores()).isEqualTo(3);
-		assertThat(result.created()).isEqualTo(2);
-		assertThat(result.skipped()).isEqualTo(1);
-
-		ArgumentCaptor<List<StoreSyncState>> captor = ArgumentCaptor.captor();
-		then(storeSyncStateRepository).should().saveAll(captor.capture());
-		assertThat(captor.getValue())
-			.extracting(StoreSyncState::getStoreId)
-			.containsExactly(1L, 3L);
-		assertThat(captor.getValue().get(0).getExternalId()).isEqualTo("naver-1");
+	@Test void state_and_per_store_backfill_counts_are_reported() {
+		given(servingReaderProvider.getIfAvailable()).willReturn(reader);
+		given(reader.findActiveMatchedStores()).willReturn(List.of(new MatchedStore(1L, "123"), new MatchedStore(2L, "456")));
+		given(commands.createMissingStates(any())).willReturn(1);
+		given(reader.findUserContributedMenus()).willReturn(List.of(new UserContributedMenu(1L, 100L), new UserContributedMenu(1L, 101L)));
+		given(commands.backfillUserMenus(eq(1L), any())).willReturn(2);
+		assertThat(service.seed()).isEqualTo(new SeedResultResponse(2, 1, 1, 2, 0));
+		then(commands).should().backfillUserMenus(1L, List.of(new UserContributedMenu(1L, 100L), new UserContributedMenu(1L, 101L)));
 	}
 
-	@Test
-	void seed_사용자_기여_메뉴에_provenance_USER_를_소급한다() {
-		given(servingReaderProvider.getIfAvailable()).willReturn(servingReader);
-		given(servingReader.findActiveMatchedStores()).willReturn(List.of());
-		given(storeSyncStateRepository.findStoreIdsBySource(any())).willReturn(List.of());
-		given(servingReader.findUserContributedMenus()).willReturn(List.of(
-			new UserContributedMenu(1L, 100L),
-			new UserContributedMenu(2L, 200L)));
+	@Test void one_busy_store_is_deferred_and_other_stores_continue() {
+		given(servingReaderProvider.getIfAvailable()).willReturn(reader);
+		given(reader.findUserContributedMenus()).willReturn(List.of(new UserContributedMenu(1L, 100L), new UserContributedMenu(2L, 200L)));
+		given(commands.backfillUserMenus(eq(1L), any())).willThrow(new CannotAcquireLockException("busy"));
+		given(commands.backfillUserMenus(eq(2L), any())).willReturn(1);
+		SeedResultResponse result = service.seed();
+		assertThat(result.provenanceBackfilled()).isEqualTo(1);
+		assertThat(result.provenanceDeferredStores()).isEqualTo(1);
+	}
 
-		SeedResultResponse result = syncSeedService.seed();
-
-		assertThat(result.provenanceBackfilled()).isEqualTo(2);
-
-		ArgumentCaptor<List<StoreFieldProvenance>> captor = ArgumentCaptor.captor();
-		then(storeFieldProvenanceRepository).should().saveAll(captor.capture());
-		assertThat(captor.getValue())
-			.extracting(StoreFieldProvenance::getField)
-			.containsExactly("menu.100", "menu.200");
-		assertThat(captor.getValue())
-			.allSatisfy(provenance -> assertThat(provenance.getSource()).isEqualTo(ProvenanceSource.USER));
+	@Test void unexpected_storage_failure_is_not_reported_as_a_busy_store() {
+		given(servingReaderProvider.getIfAvailable()).willReturn(reader);
+		given(reader.findUserContributedMenus()).willReturn(List.of(new UserContributedMenu(1L, 100L)));
+		given(commands.backfillUserMenus(eq(1L), any())).willThrow(new IllegalStateException("storage failed"));
+		assertThatThrownBy(service::seed).hasMessage("storage failed");
 	}
 }
