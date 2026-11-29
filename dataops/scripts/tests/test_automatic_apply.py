@@ -24,7 +24,7 @@ class AutomaticApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             spool = CaptureSpool(Path(root) / 'captures')
             record = self.record(spool)
-            response = Mock()
+            response = Mock(status_code=200)
             response.json.return_value = {'data': self.receipt(applied=0, alreadyApplied=1)}
             with patch.object(worker, 'submit_snapshot', return_value={'captureId': '7ba801cd-c154-4b7f-93d4-0dc600657c50', 'assessment': 'READY', 'changed': True}), \
                  patch.object(worker.requests, 'post', side_effect=worker.requests.Timeout()):
@@ -43,7 +43,7 @@ class AutomaticApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             spool = CaptureSpool(Path(root) / 'captures')
             self.record(spool)
-            response = Mock()
+            response = Mock(status_code=200)
             response.json.return_value = {'data': self.receipt(applied=0, unknown=1)}
             with patch.object(worker, 'submit_snapshot', return_value={'captureId': '7ba801cd-c154-4b7f-93d4-0dc600657c50', 'assessment': 'READY', 'changed': True}), \
                  patch.object(worker.requests, 'post', return_value=response), \
@@ -55,7 +55,7 @@ class AutomaticApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             spool = CaptureSpool(Path(root) / 'captures')
             self.record(spool)
-            response = Mock()
+            response = Mock(status_code=200)
             response.json.return_value = {'data': self.receipt(applied=0, excluded=2, items=[
                 {'status': 'EXCLUDED', 'reason': 'BEVERAGE_MENU_EXCLUDED'},
                 {'status': 'EXCLUDED', 'reason': 'MIXED_MENU_SET_EXCLUDED'}])}
@@ -73,7 +73,7 @@ class AutomaticApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             spool = CaptureSpool(Path(root) / 'captures')
             record = self.record(spool)
-            response = Mock()
+            response = Mock(status_code=200)
             for count in (None, -1, True, 0, '1'):
                 response.json.return_value = {'data': self.receipt(excluded=count, items=[{'status': 'EXCLUDED'}])}
                 with patch.object(worker, 'submit_snapshot', return_value={}), patch.object(worker.requests, 'post', return_value=response):
@@ -91,9 +91,22 @@ class AutomaticApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             spool = CaptureSpool(Path(root) / 'captures')
             record = self.record(spool)
-            response = Mock()
+            response = Mock(status_code=200)
             response.json.return_value = {'data': self.receipt(captureId='another')}
             with patch.object(worker, 'submit_snapshot', return_value={'captureId': '7ba801cd-c154-4b7f-93d4-0dc600657c50', 'assessment': 'PARTIAL'}), \
                  patch.object(worker.requests, 'post', return_value=response):
                 with self.assertRaises(ValueError): worker.submit_retained('http://unused', record, auto_apply=True)
             self.assertEqual(len(list(spool.pending())), 1)
+
+    def test_queued_result_is_polled_without_reposting(self):
+        receipt = self.receipt()
+        queued = Mock(status_code=202)
+        queued.json.return_value = {'data': {'captureId': receipt['captureId'], 'status': 'QUEUED'}}
+        complete = Mock(status_code=200)
+        complete.json.return_value = {'data': receipt}
+        with patch.object(worker.requests, 'post', return_value=queued) as post, \
+             patch.object(worker.requests, 'get', side_effect=[queued, complete]) as get, \
+             patch.object(worker.time, 'sleep'):
+            self.assertEqual(worker.await_auto_apply('http://unused', receipt['captureId']), receipt)
+        post.assert_called_once()
+        self.assertEqual(get.call_count, 2)
