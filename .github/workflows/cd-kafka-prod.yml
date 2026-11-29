@@ -1,0 +1,90 @@
+name: CD - Kafka Production
+
+on:
+  push:
+    branches: [develop-v2]
+    paths:
+      - 'infra/kafka/**'
+      - '.github/workflows/cd-kafka-prod.yml'
+  pull_request:
+    branches: [develop-v2]
+    paths:
+      - 'infra/kafka/**'
+      - '.github/workflows/cd-kafka-prod.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kafka-prod-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'deploy' }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Kafka deployment files
+        run: |
+          bash -n infra/kafka/deploy.sh
+          KAFKA_PRIVATE_IP=192.0.2.10 docker compose -f infra/kafka/compose.yaml config --quiet
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color .github/workflows/cd-kafka-prod.yml
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/develop-v2' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy Kafka through the Redis bastion
+        env:
+          BASTION_KEY: ${{ secrets.PROD_SSH_KEY }}
+          BROKER_KEY: ${{ secrets.PROD_REDIS_SSH_KEY || secrets.PROD_SSH_KEY }}
+          BASTION_HOST: ${{ secrets.PROD_BASTION_HOST }}
+          BROKER_HOST: ${{ secrets.PROD_REDIS_HOST }}
+          BASTION_USER: ${{ secrets.PROD_SSH_USER }}
+          BROKER_USER: ${{ vars.PROD_REDIS_SSH_USER || 'ubuntu' }}
+          KNOWN_HOSTS: ${{ secrets.PROD_REDIS_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for value in "$BASTION_KEY" "$BROKER_KEY" "$BASTION_HOST" "$BROKER_HOST" "$BASTION_USER" "$BROKER_USER" "$KNOWN_HOSTS"; do
+            test -n "$value" || { echo 'Required deployment setting is missing.' >&2; exit 1; }
+          done
+          [[ "$BROKER_HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$BASTION_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          for user in "$BASTION_USER" "$BROKER_USER"; do
+            [[ "$user" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] || exit 1
+          done
+          umask 077
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$BASTION_KEY" > ~/.ssh/kafka_bastion_key
+          printf '%s\n' "$BROKER_KEY" > ~/.ssh/kafka_broker_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/kafka_known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host kafka-bastion
+            HostName ${BASTION_HOST}
+            User ${BASTION_USER}
+            IdentityFile ~/.ssh/kafka_bastion_key
+          Host kafka-broker
+            HostName ${BROKER_HOST}
+            User ${BROKER_USER}
+            IdentityFile ~/.ssh/kafka_broker_key
+            ProxyJump kafka-bastion
+          Host *
+            BatchMode yes
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/kafka_known_hosts
+            ConnectTimeout 15
+          EOF
+
+          remote_dir="kafka/${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # shellcheck disable=SC2029
+          ssh kafka-broker "install -d -m 700 ~/$remote_dir"
+          scp infra/kafka/compose.yaml infra/kafka/deploy.sh "kafka-broker:$remote_dir/"
+          # shellcheck disable=SC2029
+          ssh kafka-broker "bash ~/$remote_dir/deploy.sh '$BROKER_HOST'"
