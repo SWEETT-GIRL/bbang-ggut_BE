@@ -5,8 +5,10 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringSerializer;
 
 class KafkaFixture {
@@ -27,6 +29,13 @@ class KafkaFixture {
                         .get(15, TimeUnit.SECONDS).offset());
                 } finally {
                     producer.close(Duration.ofSeconds(3));
+                }
+            }
+            case "offset" -> {
+                try (Admin admin = Admin.create(settings)) {
+                    Map<TopicPartition, OffsetAndMetadata> offsets = admin.listConsumerGroupOffsets(topic + "-consumer")
+                        .partitionsToOffsetAndMetadata().get(15, TimeUnit.SECONDS);
+                    System.out.println(offsets.getOrDefault(new TopicPartition(topic, 0), new OffsetAndMetadata(0)).offset());
                 }
             }
             default -> throw new IllegalArgumentException("Unknown fixture action");

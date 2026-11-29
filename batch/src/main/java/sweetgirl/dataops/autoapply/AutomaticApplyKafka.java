@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -23,13 +23,16 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "dataops.kafka.enabled", havingValue = "true")
-class AutomaticApplyKafka {
+class AutomaticApplyKafka implements SmartLifecycle {
+    private static final int SHUTDOWN_WAIT_SECONDS = 30;
+    private static final int INTERRUPTED_WAIT_SECONDS = 2;
     private final AutomaticApplyOutbox outbox;
     private final AutomaticApplyCommandService service;
     private final ObjectMapper mapper;
@@ -37,11 +40,7 @@ class AutomaticApplyKafka {
     private final String topic;
     private final String group;
     private final AtomicBoolean running = new AtomicBoolean();
-    private final ExecutorService workers = Executors.newFixedThreadPool(2, task -> {
-        Thread worker = new Thread(task, "dataops-kafka-apply");
-        worker.setDaemon(true);
-        return worker;
-    });
+    private ExecutorService workers;
 
     AutomaticApplyKafka(AutomaticApplyOutbox outbox, AutomaticApplyCommandService service, ObjectMapper mapper,
             @Value("${DATAOPS_KAFKA_BOOTSTRAP_SERVERS:}") String bootstrap,
@@ -56,17 +55,51 @@ class AutomaticApplyKafka {
         this.group = group;
     }
 
-    @PostConstruct
-    void start() {
+    @Override
+    public synchronized void start() {
+        if (running.get()) return;
+        if (workers != null && !workers.isTerminated()) throw new IllegalStateException("Previous Kafka workers are still running");
+        workers = Executors.newFixedThreadPool(2, task -> {
+            Thread worker = new Thread(task, "dataops-kafka-apply");
+            worker.setDaemon(true);
+            return worker;
+        });
         running.set(true);
         workers.submit(() -> retry("outbox 발행", this::publish));
         workers.submit(() -> retry("이벤트 소비", this::consume));
     }
 
+    @Override
+    public boolean isRunning() {
+        return running.get();
+    }
+
+    @Override
+    public int getPhase() {
+        // HTTP 서버가 요청을 닫은 뒤, DB 빈이 파괴되기 전에 이미 시작한 반영을 끝낸다.
+        return 0;
+    }
+
+    @Override
     @PreDestroy
-    void stop() {
-        running.set(false);
-        workers.shutdownNow();
+    public synchronized void stop() {
+        if (!running.getAndSet(false)) return;
+        workers.shutdown();
+        log.info("Kafka 작업 종료 대기 최대 {}초", SHUTDOWN_WAIT_SECONDS);
+        try {
+            if (workers.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                log.info("Kafka 작업 종료 완료");
+                return;
+            }
+            log.warn("Kafka 작업 종료 제한 시간 초과. 남은 작업에 인터럽트를 보냅니다.");
+            workers.shutdownNow();
+            if (!workers.awaitTermination(INTERRUPTED_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                log.warn("Kafka 작업이 인터럽트 이후에도 실행 중입니다.");
+            }
+        } catch (InterruptedException interrupted) {
+            workers.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void retry(String operation, Runnable work) {
@@ -122,6 +155,7 @@ class AutomaticApplyKafka {
             consumer.subscribe(List.of(topic));
             while (running.get() && !Thread.currentThread().isInterrupted()) {
                 for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
+                    if (!running.get()) return;
                     AutomaticApplyOutbox.Event event = mapper.readValue(record.value(), AutomaticApplyOutbox.Event.class);
                     if (!Long.toString(event.storeId()).equals(record.key())) throw new IllegalArgumentException("Kafka store key mismatch");
                     boolean applied = service.consume(event, outbox);

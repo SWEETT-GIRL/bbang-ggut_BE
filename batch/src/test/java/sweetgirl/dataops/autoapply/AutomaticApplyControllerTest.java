@@ -4,6 +4,9 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -17,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import sweetgirl.dataops.config.security.DataopsSecurityConfig;
 
 @WebMvcTest(properties = {"spring.config.name=dataops", "spring.main.web-application-type=servlet", "dataops.auto-apply.enabled=true", "dataops.api-key=test-key"})
-@ContextConfiguration(classes = {AutomaticApplyController.class, DataopsSecurityConfig.class})
+@ContextConfiguration(classes = {AutomaticApplyController.class, AutomaticApplyResultQueryService.class, DataopsSecurityConfig.class})
 @ImportAutoConfiguration({SecurityAutoConfiguration.class, ServletWebSecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class})
 class AutomaticApplyControllerTest {
 	@Autowired private MockMvc mvc;
@@ -42,6 +45,60 @@ class AutomaticApplyControllerTest {
 		mvc.perform(post("/api/snapshots/capture-1/auto-apply").header("X-Dataops-Key", "wrong"))
 			.andExpect(status().isUnauthorized());
 		verifyNoInteractions(service);
+	}
+
+	@Test void result_is_missing_when_kafka_is_disabled() throws Exception {
+		mvc.perform(get("/api/snapshots/capture-1/auto-apply").header("X-Dataops-Key", "test-key"))
+			.andExpect(status().isNotFound());
+	}
+}
+
+@WebMvcTest(properties = {"spring.config.name=dataops", "dataops.auto-apply.enabled=true", "dataops.kafka.enabled=true", "dataops.api-key=test-key"})
+@ContextConfiguration(classes = {AutomaticApplyController.class, AutomaticApplyResultQueryService.class, DataopsSecurityConfig.class})
+@ImportAutoConfiguration({SecurityAutoConfiguration.class, ServletWebSecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class})
+class AutomaticApplyKafkaControllerTest {
+	private static final String CAPTURE = "capture-1";
+	private static final String URL = "/api/snapshots/" + CAPTURE + "/auto-apply";
+	@Autowired private MockMvc mvc;
+	@MockitoBean private AutomaticApplyCommandService service;
+	@MockitoBean private AutomaticApplyOutbox outbox;
+
+	@Test void post_reports_that_the_event_was_queued() throws Exception {
+		when(service.enqueue(CAPTURE, outbox)).thenReturn(Optional.empty());
+		mvc.perform(post(URL).header("X-Dataops-Key", "test-key"))
+			.andExpect(status().isAccepted()).andExpect(jsonPath("$.data.captureId").value(CAPTURE))
+			.andExpect(jsonPath("$.data.status").value("QUEUED"));
+		verify(service).enqueue(CAPTURE, outbox);
+	}
+
+	@Test void get_returns_the_stored_result() throws Exception {
+		AutomaticApplyResponseDto result = AutomaticApplyResponseDto.from(CAPTURE, null,
+			List.of(new AutomaticApplyItemResponseDto(7, "APPLIED", "VALIDATED")));
+		when(outbox.find(CAPTURE)).thenReturn(Optional.of(entry(result)));
+		mvc.perform(get(URL).header("X-Dataops-Key", "test-key"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.data.captureId").value(CAPTURE))
+			.andExpect(jsonPath("$.data.applied").value(1));
+	}
+
+	@Test void get_reports_that_the_result_is_pending() throws Exception {
+		when(outbox.find(CAPTURE)).thenReturn(Optional.of(entry(null)));
+		mvc.perform(get(URL).header("X-Dataops-Key", "test-key"))
+			.andExpect(status().isAccepted()).andExpect(jsonPath("$.data.captureId").value(CAPTURE))
+			.andExpect(jsonPath("$.data.status").value("QUEUED"));
+	}
+
+	@Test void get_returns_not_found_for_an_unknown_capture() throws Exception {
+		when(outbox.find(CAPTURE)).thenReturn(Optional.empty());
+		mvc.perform(get(URL).header("X-Dataops-Key", "test-key")).andExpect(status().isNotFound());
+	}
+
+	@Test void get_requires_the_dataops_key() throws Exception {
+		mvc.perform(get(URL)).andExpect(status().isUnauthorized());
+		verifyNoInteractions(outbox);
+	}
+
+	private AutomaticApplyOutbox.Entry entry(AutomaticApplyResponseDto result) {
+		return new AutomaticApplyOutbox.Entry(new AutomaticApplyOutbox.Event(1, UUID.randomUUID(), CAPTURE, 1), Set.of(7L), result);
 	}
 }
 
