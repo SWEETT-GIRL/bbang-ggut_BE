@@ -154,7 +154,7 @@ def done_keys(out_path):
 
 
 def main() -> int:
-    from jsonl_checkpoint import recover_tail, append_line
+    from jsonl_checkpoint import recover_tail, append_line, open_checkpoint
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--env", default=str(ROOT / ".env"))
     ap.add_argument("--out", default=str(DEFAULT_OUT))
@@ -180,7 +180,7 @@ def main() -> int:
     found = new_places = 0
     unresolved = 0
     consecutive_failures = cooldowns = 0
-    with sync_playwright() as pw, io.open(out_path, "a", encoding="utf-8") as out:
+    with sync_playwright() as pw, open_checkpoint(out_path) as out:
         def launch():
             browser = pw.chromium.launch(headless=True)
             context = browser.new_context(locale="ko-KR")

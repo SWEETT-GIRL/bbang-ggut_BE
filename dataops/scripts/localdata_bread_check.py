@@ -78,7 +78,7 @@ def collect_text(apollo: dict) -> str:
 
 
 def main() -> int:
-    from jsonl_checkpoint import recover_tail, append_line
+    from jsonl_checkpoint import recover_tail, append_line, open_checkpoint
     global INPUT, OUTPUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", default=str(INPUT), help="검증 결과 JSONL (기본: matching/new_verify_results.jsonl)")
@@ -113,7 +113,7 @@ def main() -> int:
     print(f"[bread] 대상 {len(queue)} (전체 {len(targets)}, 완료 {len(done)})", flush=True)
 
     counts = {"BREAD_MENU": 0, "BREAD_TEXT": 0, "BREAD_NAME": 0, "NO_BREAD": 0, "UNKNOWN": 0}
-    with io.open(OUTPUT, "a", encoding="utf-8") as output:
+    with open_checkpoint(OUTPUT) as output:
         for i, r in enumerate(queue, 1):
             place_id = r["candidate"]["placeId"]
             fetched = fetch_place(place_id)

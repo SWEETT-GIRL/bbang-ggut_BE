@@ -71,6 +71,32 @@ class CycleBatchPostgresTest {
         assertThatThrownBy(() -> new CycleWorkRepository(source.getConnection(),runId,plan())).hasMessageContaining("artifact changed");
     }
 
+    @Test @org.junit.jupiter.api.Timeout(15) void checkpoint_failure_keeps_committed_success_and_restart_rebuilds_it() throws Exception {
+        var called = new ArrayList<String>();
+        Files.createDirectory(root.resolve("checkpoint.json")); // SQL 커밋 후 실제 파일 발행 실패를 유발한다.
+        try (var work = new CycleWorkRepository(source.getConnection(),runId,plan())) {
+            assertThatThrownBy(() -> CycleBatchMain.execute(plan(),work,source,runId,stage -> {
+                called.add(stage.name()); return complete(stage);
+            })).isInstanceOf(IllegalStateException.class).hasMessageContaining("checkpoint");
+            assertThat(work.code("pull")).isZero();
+            work.record(plan().stages().get(0),1); // 커밋 응답이 불확실해도 기존 성공을 지우지 않는다.
+            assertThat(work.code("pull")).isZero();
+            work.verifyCompleted();
+        }
+        assertThat(called).containsExactly("pull"); called.clear();
+        Files.move(root.resolve("checkpoint.json"),root.resolve("failed-checkpoint-directory"));
+        try (var work = new CycleWorkRepository(source.getConnection(),runId,plan())) {
+            assertThat(CycleBatchMain.execute(plan(),work,source,runId,stage -> {
+                called.add(stage.name()); return complete(stage);
+            })).isZero();
+        }
+        assertThat(called).containsExactlyInAnyOrder("verify","candidates","closures");
+        assertThat(CyclePlan.JSON.readTree(Files.readString(root.resolve("checkpoint.json")))
+            .path("stages").path("pull").path("exit_code").asInt()).isZero();
+        assertThat(jdbc.queryForList("SELECT status FROM batch_job_execution ORDER BY job_execution_id",String.class))
+            .containsExactly("FAILED","COMPLETED");
+    }
+
     @Test void incomplete_pull_blocks_every_dependent_step_and_missing_output_cannot_complete() throws Exception {
         var called = new ArrayList<String>();
         try (var work = new CycleWorkRepository(source.getConnection(),runId,plan())) {

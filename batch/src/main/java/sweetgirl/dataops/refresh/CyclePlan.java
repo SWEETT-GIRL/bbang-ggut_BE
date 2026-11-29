@@ -1,13 +1,17 @@
 package sweetgirl.dataops.refresh;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.StringNode;
 
-/** A local, non-secret execution manifest. Budgets may change; input identity may not. */
 record CyclePlan(String track, Path root, JsonNode scope, List<Stage> stages) {
     static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> SCRIPTS = Set.of("cloud_baseline.py", "cloud_public_pull.py",
@@ -36,9 +40,9 @@ record CyclePlan(String track, Path root, JsonNode scope, List<Stage> stages) {
         if (roots != 1) throw new IllegalArgumentException("Expected one rooted stage tree");
     }
 
-    static CyclePlan read(Path path) throws java.io.IOException {
-        JsonNode node = JSON.readTree(java.nio.file.Files.readString(path));
-        var stages = new java.util.ArrayList<Stage>();
+    static CyclePlan read(Path path) throws IOException {
+        JsonNode node = JSON.readTree(Files.readString(path));
+        List<Stage> stages = new ArrayList<>();
         for (JsonNode stage : node.required("stages")) stages.add(new Stage(stage.required("name").asText(),
             stage.required("script").asText(), strings(stage.required("arguments")),
             strings(stage.required("outputs")), strings(stage.required("depends"))));
@@ -46,14 +50,15 @@ record CyclePlan(String track, Path root, JsonNode scope, List<Stage> stages) {
     }
 
     JsonNode identity() {
-        var node = JSON.valueToTree(this);
+        JsonNode node = JSON.valueToTree(this);
         for (JsonNode stage : node.required("stages")) {
-            var arguments = (tools.jackson.databind.node.ArrayNode)stage.required("arguments");
+            ArrayNode arguments = (ArrayNode)stage.required("arguments");
             for (int i = 0; i < arguments.size(); i++) {
                 if (BUDGETS.contains(arguments.get(i).asText())) {
                     if (++i >= arguments.size()) throw new IllegalArgumentException("Missing budget");
                     if (Integer.parseInt(arguments.get(i).asText()) < 1) throw new IllegalArgumentException("Invalid budget");
-                    arguments.set(i, tools.jackson.databind.node.StringNode.valueOf("<per-attempt-budget>"));
+                    // 재시작 때 실행 예산은 늘릴 수 있지만 처리 대상과 출처는 바뀌면 안 된다.
+                    arguments.set(i, StringNode.valueOf("<per-attempt-budget>"));
                 }
             }
         }
@@ -62,7 +67,7 @@ record CyclePlan(String track, Path root, JsonNode scope, List<Stage> stages) {
 
     private static List<String> strings(JsonNode node) {
         if (!node.isArray()) throw new IllegalArgumentException("Expected array");
-        var values = new java.util.ArrayList<String>();
+        List<String> values = new ArrayList<>();
         node.forEach(value -> values.add(value.asText()));
         return List.copyOf(values);
     }
